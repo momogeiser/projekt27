@@ -2,6 +2,7 @@
 .fit
 .tcx
 .gpx
+Daten/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
