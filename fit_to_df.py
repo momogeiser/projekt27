@@ -1,5 +1,5 @@
 ###################################
-# Bulk Import fit tcx             #
+# Import fit tcx to Dataframe     #
 ###################################
 
 
@@ -16,11 +16,17 @@ import re  # zum Bereinigen von Strings
 import csv  # zum testen: df als csv exportieren
 import traceback  # zum debuggen
 import xlsxwriter  # zum testen
+from pathlib import Path # für
+
+
+# Automatischer Pfad damit es auf Mac und PC geht
+BASE_DIR = Path(__file__).parent          # Ordner, in dem das Skript liegt
+DATEN_DIR = BASE_DIR / "Daten"            # Unterordner "Daten"
+
 
 # lesen von allen Dateinamen, wegen recursive=True liest es auch in allen Unterordner (und unterunterordner usw.)
 # in filenames sind die Dateinamen inkl. Pfad als Name abgespeichert
-ordner = "/Users/momogeiser/MomosSachen/Programmieren/Python/projekt27/Daten"
-# ordner = "/Users/momogeiser/Momos Sachen/Sport/Sport Daten SAVE"
+ordner = DATEN_DIR
 
 filenames = (
     glob.glob(f"{ordner}/**/*.fit", recursive=True)
