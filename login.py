@@ -10,7 +10,6 @@ import os  # Bibliothek für Sachen die mit MacOS zu tun haben (Datei in Ordner 
 # Name und Passwort gespeichert sicher in separaten file speichern
 load_dotenv()
 
-
 # mit Garmin verbinden
 def einloggen():
     # Erstellt ein neues Garmin-Objekt (Verbindung zu Garmin Connect),

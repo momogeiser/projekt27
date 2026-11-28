@@ -9,6 +9,14 @@ import zipfile  # für Zipfile öffnen/entpacken
 from login import einloggen  # eigene Funktion aus login.py
 import os  # Bibliothek für Sachen die mit Betriebssystem zu tun haben (Datei in Ordner löschen usw.)
 from garminconnect import Garmin  # Bibliothek mit vielen Methoden für GarminConnect
+from pathlib import Path # für
+
+
+# Automatischer Pfad damit es auf Mac und PC geht
+BASE_DIR = Path(__file__).parent          # Ordner, in dem das Skript liegt
+DATEN_DIR = BASE_DIR / "Daten"            # Unterordner "Daten"
+
+
 
 client = einloggen()  # Login bei Garmin Connect mit meinen Zugangsdaten aus .env
 
@@ -24,7 +32,7 @@ activities = client.get_activities_by_date(
 
 
 # für Duplikatskontrolle, Liste mit allen Dateien
-vorhanden = os.listdir("/Users/momogeiser/MomosSachen/Programmieren/Python/projekt27/Daten")
+vorhanden = os.listdir(DATEN_DIR)
 # Liste mit den IDs (nicht strip('_ACTIVITY.fit') verwenden, strip löscht
 # alle entsprechenden Zeichen), bspw. strip(_ACTIVITY1.fit) löscht auch alle 1 aus der ID
 vorhanden_id = [s.removesuffix("_ACTIVITY.fit") for s in vorhanden]
@@ -44,5 +52,5 @@ for activity in activities:  # loop durch alle Aktivitäten aus der Liste activi
             name_im_zip = zf.namelist()[0]  # [0] da bei Garmin immer nur eine Datei im Zip
             zf.extract(  # extract ist eine Methode aus zipfile die Zip-Files auspackt
                 name_im_zip,
-                path="/Users/momogeiser/MomosSachen/Programmieren/Python/projekt27/Daten",
+                path=DATEN_DIR,
             )
