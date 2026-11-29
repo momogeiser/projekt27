@@ -1,8 +1,8 @@
 # noch zu erledigen
 
-
-- [ ] Test 1
-
-- [ ] Test 2
+# Gesamtdaten
+- [ ] Aktivitäts ID
+- [ ] Datum
+- [ ] Startzeit
 
 
