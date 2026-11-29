@@ -42,7 +42,10 @@ liste_der_record_dfs = []  # in dieser Liste werden alle Dataframes als Datafram
 df_alle_records = (
     pd.DataFrame()
 )  # die Liste liste_der_record_dfs wird dann hierrein geladen und man hat einen finalen df mit allen Aktivitäten
-
+liste_der_gesamtdaten_dfs = [] # in dieser Liste werden alle Dataframes als Dataframes abgespeichert [df1, df2, df3, ...]
+df_alle_gesamtdaten = (
+    pd.DataFrame()
+)  # die Liste liste_der_gesamtdaten_dfs wird dann hierrein geladen und man hat einen finalen df mit allen Aktivitäten
 
 for file in filenames:
     try:  # falls eine Datei nicht geladen werden kann weil bspw. ein ungültiges Datum usw.
@@ -351,13 +354,12 @@ for file in filenames:
                 "pwr_np": pwr_np if pwr_np is not None else None,
                 "vi": vi if vi is not None else None,
             }
-            # ------------------------------------------------- #
-            #  Zusammenführen und finalisieren der Daten (TCX)  #
-            # ------------------------------------------------- #
 
             activity_daten_tcx.append(a_daten_tcx)
             df_gesamtdaten_tcx = pd.DataFrame(activity_daten_tcx)
+            liste_der_gesamtdaten_dfs.append(df_gesamtdaten_tcx)
 
+            # Records
             liste_der_record_dfs.append(df_records_tcx)
 
             anzahl_importe += 1
@@ -559,6 +561,10 @@ for file in filenames:
         fehlerhafte_dateien.append(file)
 
 
+# -------------------------------- #
+#  Zusammenführen aller Records    #
+# -------------------------------- #
+
 # axis=0 damit df untereinander zusammengefügt werden, ignore_index=True damit Index im neuen file 0 bis n ist und
 # nicht immer wieder bei 0 beginnt bei jedem neu hinzugefügten df
 df_alle_records = pd.concat(liste_der_record_dfs, axis=0, ignore_index=True)
@@ -566,10 +572,26 @@ df_alle_records = pd.concat(liste_der_record_dfs, axis=0, ignore_index=True)
 df_alle_records["timestamp"] = df_alle_records["timestamp"].dt.tz_localize(
     None
 )  # Zeitzone entfernen, sonst kann man df nicht zu excel exportieren
+df_alle_records.to_excel("df_alle_records.xlsx")
 
 
-df_runden_tcx["timestamp_start"] = df_runden_tcx["timestamp_start"].dt.tz_localize(None)
+# ------------------------------------ #
+#  Zusammenführen aller Gesamtdaten    #
+# ------------------------------------ #
+
+# axis=0 damit df untereinander zusammengefügt werden, ignore_index=True damit Index im neuen file 0 bis n ist und
+# nicht immer wieder bei 0 beginnt bei jedem neu hinzugefügten df
+df_alle_gesamtdaten = pd.concat(liste_der_gesamtdaten_dfs, axis=0, ignore_index=True)
+
+# df_alle_gesamtdaten["timestamp"] = df_alle_gesamtdaten["timestamp"].dt.tz_localize(
+#     None
+# )  # Zeitzone entfernen, sonst kann man df nicht zu excel exportieren
+df_alle_gesamtdaten.to_excel("df_alle_gesamtdaten.xlsx")
+
+
+
+# df_runden_tcx["timestamp_start"] = df_runden_tcx["timestamp_start"].dt.tz_localize(None)
 
 # df_runden_tcx.to_excel("df_runden_tcx.xlsx")
 # df_alle_records.to_excel("df_alle_records.xlsx")
-df_gesamtdaten_tcx.to_excel("df_gesamtdaten_tcx.xlsx")
+
