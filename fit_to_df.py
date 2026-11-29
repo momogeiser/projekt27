@@ -16,22 +16,19 @@ import re  # zum Bereinigen von Strings
 import csv  # zum testen: df als csv exportieren
 import traceback  # zum debuggen
 import xlsxwriter  # zum testen
-from pathlib import Path # für
-
+from pathlib import Path  # für
 
 # Automatischer Pfad damit es auf Mac und PC geht
-BASE_DIR = Path(__file__).parent          # Ordner, in dem das Skript liegt
-DATEN_DIR = BASE_DIR / "Daten"            # Unterordner "Daten"
-
+BASE_DIR = Path(__file__).parent  # Ordner, in dem das Skript liegt
+DATEN_DIR = BASE_DIR / "Daten"  # Unterordner "Daten"
 
 # lesen von allen Dateinamen, wegen recursive=True liest es auch in allen Unterordner (und unterunterordner usw.)
 # in filenames sind die Dateinamen inkl. Pfad als Name abgespeichert
-ordner = DATEN_DIR
 
 filenames = (
-    glob.glob(f"{ordner}/**/*.fit", recursive=True)
-    + glob.glob(f"{ordner}/**/*.tcx", recursive=True)
-    + glob.glob(f"{ordner}/**/*.gpx", recursive=True)
+    glob.glob(f"{DATEN_DIR}/**/*.fit", recursive=True)
+    + glob.glob(f"{DATEN_DIR}/**/*.tcx", recursive=True)
+    + glob.glob(f"{DATEN_DIR}/**/*.gpx", recursive=True)
 )
 
 
@@ -150,6 +147,9 @@ for file in filenames:
             # -------------------------------- #
             #  Aufbereiten der Runden (TCX)    #
             # -------------------------------- #
+
+            # Die Runden-Daten werden zwar berechnet und in df_runden_tcx gespeichert, jedoch zurzeit nicht verwendet
+            # Es wird in den Records vermerkt, zu welcher Runde der Record gehört, mehr nicht.
 
             laps = tree.findall(".//tcx:Lap", ns)
 
@@ -568,7 +568,8 @@ df_alle_records["timestamp"] = df_alle_records["timestamp"].dt.tz_localize(
 )  # Zeitzone entfernen, sonst kann man df nicht zu excel exportieren
 
 
-# df_runden_tcx["timestamp_start"] = df_runden_tcx["timestamp_start"].dt.tz_localize(None)
+df_runden_tcx["timestamp_start"] = df_runden_tcx["timestamp_start"].dt.tz_localize(None)
 
-
-df_alle_records.to_excel("df_alle_records.xlsx")
+# df_runden_tcx.to_excel("df_runden_tcx.xlsx")
+# df_alle_records.to_excel("df_alle_records.xlsx")
+df_gesamtdaten_tcx.to_excel("df_gesamtdaten_tcx.xlsx")
