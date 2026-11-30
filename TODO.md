@@ -1,7 +1,12 @@
 # noch zu erledigen
 
+# TCX
+
+# Records
+- [ ] Steigung glätten
+
 # Gesamtdaten
-- [ ] Aktivitäts ID
+- [x] Aktivitäts ID
 - [ ] Datum
 - [ ] Startzeit
 

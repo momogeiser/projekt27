@@ -50,12 +50,6 @@ df_alle_gesamtdaten = (
 for file in filenames:
     try:  # falls eine Datei nicht geladen werden kann weil bspw. ein ungültiges Datum usw.
 
-        # substitute aus dem Paket re, \D steht für alle nicht-Zahlen ersetzen, durch "". \d würde alle
-        # Buchstaben ersetzen. r steht für raw string und behandelt sonderzeichen (hier "\") als string.
-        # os.path.basename(file) bedeutet nur der Dateiname (in file ist der Name inkl. Pfad drin)
-
-        garmin_id = re.sub(r"\D", "", os.path.basename(file))
-
         if file.endswith(".tcx"):
 
             #########################
@@ -107,7 +101,6 @@ for file in filenames:
                     # if time_el is not None else None, ist die überprüfung von NaN, würde sonst zu Fehler und Abbruch füren, so schreibt es einfach NaN hin wenn
                     # der Wert fehlt im Trackpoint
                     "file_type": "tcx",
-                    "garmin_id": garmin_id,
                     "timestamp": time_el.text if time_el is not None else None,
                     "position_lat": lat_el.text if lat_el is not None else None,
                     "position_long": long_el.text if long_el is not None else None,
@@ -120,16 +113,13 @@ for file in filenames:
                 }
 
                 alle_werte_records.append(record)  # Werte zu einer Liste hinzufügen
-
+            
             df_records_tcx = pd.DataFrame(alle_werte_records)
-            df_records_tcx = df_records_tcx.drop_duplicates(
-                subset=["timestamp"]
-            )  # vor und nach der <Lap> hat es je ein identischer record
+            df_records_tcx = df_records_tcx.drop_duplicates(subset=["timestamp"])  # vor und nach der <Lap> hat es je ein identischer record
             df_records_tcx["timestamp"] = pd.to_datetime(df_records_tcx["timestamp"], errors="coerce", utc=True)
             df_records_tcx["timestamp"] = df_records_tcx["timestamp"].dt.tz_convert("Europe/Zurich")
 
             numeric_cols = [
-                "garmin_id",
                 "position_lat",
                 "position_long",
                 "altitude",
@@ -141,11 +131,15 @@ for file in filenames:
             ]
             df_records_tcx[numeric_cols] = df_records_tcx[numeric_cols].apply(pd.to_numeric, errors="coerce")
 
+            # TODO: Steigung glätten
+            # Steigung für jeden Record
             diff_alt = df_records_tcx["altitude"].diff()
             diff_dist = df_records_tcx["distance"].diff()
-            grade = (diff_alt / diff_dist * 100).replace(
-                [np.inf, -np.inf], np.nan
-            )  # falls dist=0 würde es "inf" (infinity) und fehler geben
+            df_records_tcx["Steigung"] = (diff_alt / diff_dist * 100).replace([np.inf, -np.inf], np.nan)  # falls dist=0 würde es "inf" (infinity) und fehler geben
+
+            # Aktivitäts ID für jeden Record dieselbe
+            activity_id = re.sub(r"\D", "", str(df_records_tcx["timestamp"][0]))[:-4] # id=datum und uhrzeit des ersten record als string. r"\D" ersetzt alle nicht Zahlen durch "". [:-4] löscht die letzten vier Zahlen (Zeitzone)
+            df_records_tcx.insert(loc=0, column="activity_id", value=activity_id)
 
             # -------------------------------- #
             #  Aufbereiten der Runden (TCX)    #
@@ -290,7 +284,7 @@ for file in filenames:
             # --------------------------------------- #
 
             activity_daten_tcx = []
-
+            
             sportart = root.find(".//tcx:Activity", ns).get("Sport")
             try:
                 device = root.find(".//tcx:Creator/tcx:Name", ns).text
@@ -328,10 +322,12 @@ for file in filenames:
                 df_records_tcx
             )  # df aller records zwingend, df der runden optional für runden np
             vi = pwr_np / power
-
+            
             # hier noch IF und TSS berechnen, dafür braucht man aber FTP. FTP Wert vom letzten fit file verwenden.
-
             a_daten_tcx = {
+                "activity_id": activity_id,
+                "datum": df_records_tcx["timestamp"][0].strftime("%d. %B %Y (%A)"),
+                "startzeit": df_records_tcx["timestamp"][0].strftime("%H:%M:%S"),
                 "sportart": sportart if sportart is not None else None,
                 "device": device if device is not None else None,
                 "distanz": distanz if distanz is not None else None,
@@ -381,7 +377,6 @@ for file in filenames:
 
             for record in fitfile.get_messages("record"):  # durch jede Zeile iterieren, 1 pro Sekunde
                 values = record.get_values()  # values ist ein Dict mit allen Daten einer Sekunde
-                values.update({"garmin_id": garmin_id})  # Platzhalter einfügen
                 alle_records_fit.append(values)  # die Werte einer Sekunde in die Liste aller Einträge hinzufügen
             df_records_fit = pd.DataFrame(alle_records_fit)  # Liste aller Einträge zu einem df machen
             df_records_fit["timestamp"] = (
@@ -406,7 +401,6 @@ for file in filenames:
                 df_records_fit = df_records_fit.rename(columns={"enhanced_altitude": "altitude"})
             df_records_fit["file_type"] = "fit"
             gewuenschte_spalten_records = [  # in dieser Liste sind alle Spaltennamen, die in den df kommen sollen
-                "garmin_id",
                 "file_type",
                 "timestamp",
                 "position_lat",
@@ -567,8 +561,9 @@ for file in filenames:
 
 # axis=0 damit df untereinander zusammengefügt werden, ignore_index=True damit Index im neuen file 0 bis n ist und
 # nicht immer wieder bei 0 beginnt bei jedem neu hinzugefügten df
-df_alle_records = pd.concat(liste_der_record_dfs, axis=0, ignore_index=True)
 
+df_alle_records = pd.concat(liste_der_record_dfs, axis=0, ignore_index=True)
+df_alle_records.insert(0, "activity_id", df_alle_records.pop("activity_id")) # durch concat wird reihenfolge durcheinandergebracht, mit pop nimmt man die activity_id spalte raus und insert setzt sie an Index Position 0 wieder ein
 df_alle_records["timestamp"] = df_alle_records["timestamp"].dt.tz_localize(
     None
 )  # Zeitzone entfernen, sonst kann man df nicht zu excel exportieren
@@ -582,16 +577,6 @@ df_alle_records.to_excel("df_alle_records.xlsx")
 # axis=0 damit df untereinander zusammengefügt werden, ignore_index=True damit Index im neuen file 0 bis n ist und
 # nicht immer wieder bei 0 beginnt bei jedem neu hinzugefügten df
 df_alle_gesamtdaten = pd.concat(liste_der_gesamtdaten_dfs, axis=0, ignore_index=True)
-
-# df_alle_gesamtdaten["timestamp"] = df_alle_gesamtdaten["timestamp"].dt.tz_localize(
-#     None
-# )  # Zeitzone entfernen, sonst kann man df nicht zu excel exportieren
 df_alle_gesamtdaten.to_excel("df_alle_gesamtdaten.xlsx")
 
-
-
-# df_runden_tcx["timestamp_start"] = df_runden_tcx["timestamp_start"].dt.tz_localize(None)
-
-# df_runden_tcx.to_excel("df_runden_tcx.xlsx")
-# df_alle_records.to_excel("df_alle_records.xlsx")
-
+print(df_alle_gesamtdaten)
