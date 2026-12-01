@@ -17,6 +17,12 @@ import csv  # zum testen: df als csv exportieren
 import traceback  # zum debuggen
 import xlsxwriter  # zum testen
 from pathlib import Path  # für
+import time
+
+
+start = time.perf_counter() # zum Messen wie lange das Skript dauert
+
+
 
 # Automatischer Pfad damit es auf Mac und PC geht
 BASE_DIR = Path(__file__).parent  # Ordner, in dem das Skript liegt
@@ -38,6 +44,9 @@ fehlerhafte_dateien = []  # Liste mit Dateien die nicht geladen werden konnten (
 anzahl_files = len(filenames)
 anzahl_importe = 0
 
+# für jede Datei eine einzigartige Nummer für den Duplikatscheck
+file_number = 0
+
 liste_der_record_dfs = []  # in dieser Liste werden alle Dataframes als Dataframes abgespeichert [df1, df2, df3, ...]
 df_alle_records = (
     pd.DataFrame()
@@ -49,7 +58,10 @@ df_alle_gesamtdaten = (
 
 for file in filenames:
     try:  # falls eine Datei nicht geladen werden kann weil bspw. ein ungültiges Datum usw.
-
+        
+        # Für Duplikatscheck
+        file_number += 1
+        
         if file.endswith(".tcx"):
 
             #########################
@@ -100,6 +112,7 @@ for file in filenames:
                     # .text ist ein Attribut des ET Objekts, das nur den Text zwischen den Tags zurückgibt, sonst würde das ganze Objekt gespeichert werden
                     # if time_el is not None else None, ist die überprüfung von NaN, würde sonst zu Fehler und Abbruch füren, so schreibt es einfach NaN hin wenn
                     # der Wert fehlt im Trackpoint
+                    "file_number": file_number,
                     "file_type": "tcx",
                     "timestamp": time_el.text if time_el is not None else None,
                     "position_lat": lat_el.text if lat_el is not None else None,
@@ -139,7 +152,7 @@ for file in filenames:
 
             # Aktivitäts ID für jeden Record dieselbe
             activity_id = re.sub(r"\D", "", str(df_records_tcx["timestamp"][0]))[:-4] # id=datum und uhrzeit des ersten record als string. r"\D" ersetzt alle nicht Zahlen durch "". [:-4] löscht die letzten vier Zahlen (Zeitzone)
-            df_records_tcx.insert(loc=0, column="activity_id", value=activity_id)
+            df_records_tcx.insert(loc=1, column="activity_id", value=activity_id)
 
             # -------------------------------- #
             #  Aufbereiten der Runden (TCX)    #
@@ -325,6 +338,7 @@ for file in filenames:
             
             # hier noch IF und TSS berechnen, dafür braucht man aber FTP. FTP Wert vom letzten fit file verwenden.
             a_daten_tcx = {
+                "file_number": file_number,
                 "activity_id": activity_id,
                 "datum": df_records_tcx["timestamp"][0].strftime("%d. %B %Y (%A)"),
                 "startzeit": df_records_tcx["timestamp"][0].strftime("%H:%M:%S"),
@@ -400,7 +414,16 @@ for file in filenames:
                     df_records_fit = df_records_fit.drop(columns=["altitude"])
                 df_records_fit = df_records_fit.rename(columns={"enhanced_altitude": "altitude"})
             df_records_fit["file_type"] = "fit"
+            df_records_fit["file_number"] = file_number
+            
+            # Aktivitäts ID für jeden Record dieselbe
+            activity_id = re.sub(r"\D", "", str(df_records_fit["timestamp"][0]))[:-4] # id=datum und uhrzeit des ersten record als string. r"\D" ersetzt alle nicht Zahlen durch "". [:-4] löscht die letzten vier Zahlen (Zeitzone)
+            df_records_fit.insert(loc=0, column="activity_id", value=activity_id)
+
+            
             gewuenschte_spalten_records = [  # in dieser Liste sind alle Spaltennamen, die in den df kommen sollen
+                "file_number",
+                "activity_id",
                 "file_type",
                 "timestamp",
                 "position_lat",
@@ -430,7 +453,7 @@ for file in filenames:
                 alle_events.append(values)
             df_events = pd.DataFrame(alle_events)
             df_events["timestamp"] = pd.to_datetime(df_events["timestamp"], errors="coerce", utc=True)
-            df_events["timestamp"] = df_events["timestamp"].dt.tz_convert("Europe/Zurich")
+            df_events["timestamp"] = pd.to_datetime(df_events["timestamp"], utc=True).dt.tz_convert("Europe/Zurich")         
             gewuenschte_spalten_events = ["timestamp", "rider_position", "front_gear", "rear_gear"]
             df_events = df_events.reindex(columns=gewuenschte_spalten_events)
 
@@ -447,76 +470,88 @@ for file in filenames:
             df_records_merged_fit["rider_position"] = df_records_merged_fit["rider_position"].replace(
                 {"transition_to_standing": "standing", "transition_to_seated": "seated"}
             )
-            # die dfs in eine Liste speichern [df1, df2, df3, usw.]
-            liste_der_record_dfs.append(df_records_merged_fit)
+
+            # Koordinaten umrechnen (Garmin speichert die Koordinaten als  32-bit integer, diese durch 11930465 teilen gibt die Grad...)
+            df_records_merged_fit["position_lat"] = df_records_merged_fit["position_lat"] / 11930465
+            df_records_merged_fit["position_long"] = df_records_merged_fit["position_long"] / 11930465
+
+            # # die dfs in eine Liste speichern [df1, df2, df3, usw.]
+            # liste_der_record_dfs.append(df_records_merged_fit)
 
             # ----------------------------- #
             #  Laps zu Records hinzufügen   #
             # ----------------------------- #
 
-            # alle_laps = []
-            # for lap in fitfile.get_messages("lap"):
-            #     values = lap.get_values()
-            #     alle_laps.append(values)
-            # df_laps = pd.DataFrame(alle_laps)
-            # df_laps = df_laps.drop("timestamp", axis="columns")
-            # df_laps = df_laps.rename(columns={"start_time": "timestamp", "message_index": "lap_number"})
-            # df_laps["lap_number"] += 1  # beginnt sonst mit 0
-            # gewuenschte_spalten_laps = [
-            #     "timestamp",
-            #     "total_timer_time",
-            #     "avg_cadence",
-            #     "avg_heart_rate",
-            #     "avg_left_pco",
-            #     "avg_left_pedal_smoothness",
-            #     "avg_left_power_phase",
-            #     "avg_left_power_phase_peak",
-            #     "avg_left_torque_effectiveness",
-            #     "avg_power",
-            #     "avg_right_pco",
-            #     "avg_right_pedal_smoothness",
-            #     "avg_right_power_phase",
-            #     "avg_right_power_phase_peak",
-            #     "avg_right_torque_effectiveness",
-            #     "avg_temperature",
-            #     "avg_vam",
-            #     "enhanced_avg_speed",
-            #     "enhanced_max_speed",
-            #     "intensity_factor",
-            #     "left_right_balance",
-            #     "max_cadence",
-            #     "max_heart_rate",
-            #     "max_power",
-            #     "max_temperature",
-            #     "lap_number",
-            #     "normalized_power",
-            #     "sport",
-            #     "stand_count",
-            #     "start_position_lat",
-            #     "start_position_long",
-            #     "sub_sport",
-            #     "time_standing",
-            #     "total_ascent",
-            #     "total_calories",
-            #     "total_cycles",
-            #     "total_descent",
-            #     "total_distance",
-            #     "total_elapsed_time",
-            #     "total_work",
-            #     "end_position_lat",
-            #     "end_position_long",
-            #     "intensity",
-            # ]
-            # df_laps = df_laps.reindex(columns=gewuenschte_spalten_laps)
-            # df_merge = pd.merge(df_merge, df_laps, on="timestamp", how="left")
-            # df_merge[gewuenschte_spalten_laps] = df_merge[gewuenschte_spalten_laps].ffill()
+            alle_laps = []
+            for lap in fitfile.get_messages("lap"):
+                values = lap.get_values()
+                alle_laps.append(values)
+            df_laps = pd.DataFrame(alle_laps)
+            try: # gibt teilweise Dateien ohne Runden oder etwas stimmt dort nicht. try/except ist Notlösung
+                # TODO: try/except entfernen
+                df_laps = df_laps.drop("timestamp", axis="columns")
+                df_laps = df_laps.rename(columns={"start_time": "timestamp", "message_index": "lap"})
+                df_laps["timestamp"] = pd.to_datetime(df_laps["timestamp"], utc=True).dt.tz_convert("Europe/Zurich")
+                df_laps["timestamp"] = df_laps["timestamp"].dt.tz_convert("Europe/Zurich")
+                df_laps["lap"] += 1  # beginnt sonst mit 0
+                gewuenschte_spalten_laps = [
+                    "timestamp",
+                    "total_timer_time",
+                    "avg_cadence",
+                    "avg_heart_rate",
+                    "avg_left_pco",
+                    "avg_left_pedal_smoothness",
+                    "avg_left_power_phase",
+                    "avg_left_power_phase_peak",
+                    "avg_left_torque_effectiveness",
+                    "avg_power",
+                    "avg_right_pco",
+                    "avg_right_pedal_smoothness",
+                    "avg_right_power_phase",
+                    "avg_right_power_phase_peak",
+                    "avg_right_torque_effectiveness",
+                    "avg_temperature",
+                    "avg_vam",
+                    "enhanced_avg_speed",
+                    "enhanced_max_speed",
+                    "intensity_factor",
+                    "left_right_balance",
+                    "max_cadence",
+                    "max_heart_rate",
+                    "max_power",
+                    "max_temperature",
+                    "lap",
+                    "normalized_power",
+                    "sport",
+                    "stand_count",
+                    "start_position_lat",
+                    "start_position_long",
+                    "sub_sport",
+                    "time_standing",
+                    "total_ascent",
+                    "total_calories",
+                    "total_cycles",
+                    "total_descent",
+                    "total_distance",
+                    "total_elapsed_time",
+                    "total_work",
+                    "end_position_lat",
+                    "end_position_long",
+                    "intensity",
+                ]
+                df_laps = df_laps.reindex(columns=gewuenschte_spalten_laps)
+                df_records_merged_fit = pd.merge(df_records_merged_fit, df_laps, on="timestamp", how="left")
+                df_records_merged_fit[gewuenschte_spalten_laps] = df_records_merged_fit[gewuenschte_spalten_laps].ffill()
 
-            # lap_number als erste Spalte nach den records (nur zum testen im Excel damit es übersichtlicher ist)
-            # col = df_merge.pop("lap_number")  # lap_number aus dem df nehmen und in col abspeichern
-            # position = (
-            #     len(gewuenschte_spalten_records) + len(gewuenschte_spalten_events) - 1
-            # )  # hinter die records und events, - 1 weil Index in Excel eine zusätzliche Spalte ist
-            # df_merge.insert(position, "lap_number", col)  # col an der Stelle 16 zum df hinzufügen
+                # lap als erste Spalte nach den records (nur zum testen im Excel damit es übersichtlicher ist)
+                col = df_records_merged_fit.pop("lap")  # lap aus dem df nehmen und in col abspeichern
+                position = (len(gewuenschte_spalten_records) + len(gewuenschte_spalten_events) - 1)  # hinter die records und events, - 1 weil Index in Excel eine zusätzliche Spalte ist
+                df_records_merged_fit.insert(position, "lap", col)  # col an der Stelle 16 zum df hinzufügen
+            except:
+                print("Fehler bei den Runden") 
+
+            # die dfs in eine Liste speichern [df1, df2, df3, usw.]
+            liste_der_record_dfs.append(df_records_merged_fit)
 
             # -------------------------- #
             #  Profil Daten hinzufügen   #
@@ -563,7 +598,18 @@ for file in filenames:
 # nicht immer wieder bei 0 beginnt bei jedem neu hinzugefügten df
 
 df_alle_records = pd.concat(liste_der_record_dfs, axis=0, ignore_index=True)
-df_alle_records.insert(0, "activity_id", df_alle_records.pop("activity_id")) # durch concat wird reihenfolge durcheinandergebracht, mit pop nimmt man die activity_id spalte raus und insert setzt sie an Index Position 0 wieder ein
+df_alle_records.insert(1, "activity_id", df_alle_records.pop("activity_id")) # durch concat wird reihenfolge durcheinandergebracht, mit pop nimmt man die activity_id spalte raus und insert setzt sie an Index Position 0 wieder ein
+df_alle_records.insert(0, "file_number", df_alle_records.pop("file_number")) # durch concat wird reihenfolge durcheinandergebracht, mit pop nimmt man die activity_id spalte raus und insert setzt sie an Index Position 0 wieder ein
+
+# Duplikate löschen, das geht einfacher laut Claude, aber ich verstehe es nicht. Meine selber erarbeitete Lösung (könnte Probleme machen wegen Index, aber scheint ok zu sein wenn man alles direkt nacheinander macht):
+df2 = df_alle_records.drop_duplicates(subset="file_number") # df2 mit pro Training nur eine Zeile
+df2 = df2.sort_values("file_type") # sortiert alphabetisch, so kommt fit vor tcx und fit wird behalten wenn Duplikate aus fit und tcx besteht
+df2["duplicate"] = df2["activity_id"].duplicated(keep="first") # Spalte hinzufügen in der das zweite Training falls Duplikat markiert wird mit True
+df_alle_records["duplicates"] = df2["duplicate"] # df_alle_records und df2 zusammenfügen
+df_alle_records["duplicates"] = df_alle_records["duplicates"].ffill() # NaN mit True oder False ersetzen
+df_alle_records = df_alle_records[df_alle_records.duplicates == False] # Duplikates Training löschen
+df_alle_records = df_alle_records.drop('duplicates', axis=1) # Spalte mit True/False löschen
+
 df_alle_records["timestamp"] = df_alle_records["timestamp"].dt.tz_localize(
     None
 )  # Zeitzone entfernen, sonst kann man df nicht zu excel exportieren
@@ -576,7 +622,10 @@ df_alle_records.to_excel("df_alle_records.xlsx")
 
 # axis=0 damit df untereinander zusammengefügt werden, ignore_index=True damit Index im neuen file 0 bis n ist und
 # nicht immer wieder bei 0 beginnt bei jedem neu hinzugefügten df
-df_alle_gesamtdaten = pd.concat(liste_der_gesamtdaten_dfs, axis=0, ignore_index=True)
-df_alle_gesamtdaten.to_excel("df_alle_gesamtdaten.xlsx")
+# df_alle_gesamtdaten = pd.concat(liste_der_gesamtdaten_dfs, axis=0, ignore_index=True)
+# df_alle_gesamtdaten.to_excel("df_alle_gesamtdaten.xlsx")
 
-print(df_alle_gesamtdaten)
+
+
+ende = time.perf_counter()
+print(f"Dauer: {ende - start:.4f} s")

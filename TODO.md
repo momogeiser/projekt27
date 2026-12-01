@@ -7,7 +7,23 @@
 
 # Gesamtdaten
 - [x] Aktivitäts ID
-- [ ] Datum
-- [ ] Startzeit
+- [x] Datum
+- [x] Startzeit
+
+
+
+
+
+# FIT
+
+# Records
+- [x] Activity ID
+- [x] long lat Format
+- [ ] Steigung
+- [x] Lap Index
+- [ ] Rundendaten werden nur bei normalen Files hinzugefügt, bei Incyclist oder Krafttraining braucht es ein Try/Except als Notlösung
+
+# Gesamtdaten
+- [ ] 
 
 

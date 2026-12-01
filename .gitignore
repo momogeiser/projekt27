@@ -1,7 +1,8 @@
 # Projektspezifisch
-.fit
-.tcx
-.gpx
+*.fit
+*.tcx
+*.gpx
+*.xlsx
 Daten/
 
 # Byte-compiled / optimized / DLL files
