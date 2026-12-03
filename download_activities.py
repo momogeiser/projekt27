@@ -9,25 +9,21 @@ import zipfile  # für Zipfile öffnen/entpacken
 from login import einloggen  # eigene Funktion aus login.py
 import os  # Bibliothek für Sachen die mit Betriebssystem zu tun haben (Datei in Ordner löschen usw.)
 from garminconnect import Garmin  # Bibliothek mit vielen Methoden für GarminConnect
-from pathlib import Path # für
+from pathlib import Path  # für
 import time
 
-
-start = time.perf_counter() # zum Messen wie lange das Skript dauert
-
+start = time.perf_counter()  # zum Messen wie lange das Skript dauert
 
 
 # Automatischer Pfad damit es auf Mac und PC geht
-BASE_DIR = Path(__file__).parent          # Ordner, in dem das Skript liegt
-DATEN_DIR = BASE_DIR / "Daten"            # Unterordner "Daten"
-
-
+BASE_DIR = Path(__file__).parent  # Ordner, in dem das Skript liegt
+DATEN_DIR = BASE_DIR / "Daten"  # Unterordner "Daten"
 
 
 client = einloggen()  # Login bei Garmin Connect mit meinen Zugangsdaten aus .env
 
 # Ab Wann Dateien geladen werden sollen
-activity_start_date = datetime.date(2026, 7, 1)
+activity_start_date = datetime.date(2026, 12, 1)
 
 # Aktivitäten herunterladen (Aktivitäten als Liste, in der Liste die jeweilige Aktivität als Dictionary),
 # nur Übersichtsdaten der Aktivität

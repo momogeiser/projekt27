@@ -19,9 +19,7 @@ import xlsxwriter  # zum testen
 from pathlib import Path  # für
 import time
 
-
-start = time.perf_counter() # zum Messen wie lange das Skript dauert
-
+start = time.perf_counter()  # zum Messen wie lange das Skript dauert
 
 
 # Automatischer Pfad damit es auf Mac und PC geht
@@ -51,17 +49,19 @@ liste_der_record_dfs = []  # in dieser Liste werden alle Dataframes als Datafram
 df_alle_records = (
     pd.DataFrame()
 )  # die Liste liste_der_record_dfs wird dann hierrein geladen und man hat einen finalen df mit allen Aktivitäten
-liste_der_gesamtdaten_dfs = [] # in dieser Liste werden alle Dataframes als Dataframes abgespeichert [df1, df2, df3, ...]
+liste_der_gesamtdaten_dfs = (
+    []
+)  # in dieser Liste werden alle Dataframes als Dataframes abgespeichert [df1, df2, df3, ...]
 df_alle_gesamtdaten = (
     pd.DataFrame()
 )  # die Liste liste_der_gesamtdaten_dfs wird dann hierrein geladen und man hat einen finalen df mit allen Aktivitäten
 
 for file in filenames:
     try:  # falls eine Datei nicht geladen werden kann weil bspw. ein ungültiges Datum usw.
-        
+
         # Für Duplikatscheck
         file_number += 1
-        
+
         if file.endswith(".tcx"):
 
             #########################
@@ -126,9 +126,11 @@ for file in filenames:
                 }
 
                 alle_werte_records.append(record)  # Werte zu einer Liste hinzufügen
-            
+
             df_records_tcx = pd.DataFrame(alle_werte_records)
-            df_records_tcx = df_records_tcx.drop_duplicates(subset=["timestamp"])  # vor und nach der <Lap> hat es je ein identischer record
+            df_records_tcx = df_records_tcx.drop_duplicates(
+                subset=["timestamp"]
+            )  # vor und nach der <Lap> hat es je ein identischer record
             df_records_tcx["timestamp"] = pd.to_datetime(df_records_tcx["timestamp"], errors="coerce", utc=True)
             df_records_tcx["timestamp"] = df_records_tcx["timestamp"].dt.tz_convert("Europe/Zurich")
 
@@ -148,10 +150,14 @@ for file in filenames:
             # Steigung für jeden Record
             diff_alt = df_records_tcx["altitude"].diff()
             diff_dist = df_records_tcx["distance"].diff()
-            df_records_tcx["Steigung"] = (diff_alt / diff_dist * 100).replace([np.inf, -np.inf], np.nan)  # falls dist=0 würde es "inf" (infinity) und fehler geben
+            df_records_tcx["Steigung"] = (diff_alt / diff_dist * 100).replace(
+                [np.inf, -np.inf], np.nan
+            )  # falls dist=0 würde es "inf" (infinity) und fehler geben
 
             # Aktivitäts ID für jeden Record dieselbe
-            activity_id = re.sub(r"\D", "", str(df_records_tcx["timestamp"][0]))[:-4] # id=datum und uhrzeit des ersten record als string. r"\D" ersetzt alle nicht Zahlen durch "". [:-4] löscht die letzten vier Zahlen (Zeitzone)
+            activity_id = re.sub(r"\D", "", str(df_records_tcx["timestamp"][0]))[
+                :-4
+            ]  # id=datum und uhrzeit des ersten record als string. r"\D" ersetzt alle nicht Zahlen durch "". [:-4] löscht die letzten vier Zahlen (Zeitzone)
             df_records_tcx.insert(loc=1, column="activity_id", value=activity_id)
 
             # -------------------------------- #
@@ -248,8 +254,8 @@ for file in filenames:
             # Man kann irgendetwas hinschreiben, Konvention wenn man sie nicht braucht ist eigentlich _ also: "for _, gruppen_df in laps_grouped:"
             for runde, gruppen_df in laps_grouped:
                 diff = gruppen_df["altitude"].diff()
-                anstieg_pro_runde.append(diff[diff > 0].sum())
-                abstieg_pro_runde.append(diff[diff < 0].sum() * -1)
+            anstieg_pro_runde.append(diff[diff > 0].sum())
+            abstieg_pro_runde.append(diff[diff < 0].sum() * -1)
 
             # Ende: Runden Elevation P und N ################################################
 
@@ -297,7 +303,7 @@ for file in filenames:
             # --------------------------------------- #
 
             activity_daten_tcx = []
-            
+
             sportart = root.find(".//tcx:Activity", ns).get("Sport")
             try:
                 device = root.find(".//tcx:Creator/tcx:Name", ns).text
@@ -335,7 +341,7 @@ for file in filenames:
                 df_records_tcx
             )  # df aller records zwingend, df der runden optional für runden np
             vi = pwr_np / power
-            
+
             # hier noch IF und TSS berechnen, dafür braucht man aber FTP. FTP Wert vom letzten fit file verwenden.
             a_daten_tcx = {
                 "file_number": file_number,
@@ -415,12 +421,13 @@ for file in filenames:
                 df_records_fit = df_records_fit.rename(columns={"enhanced_altitude": "altitude"})
             df_records_fit["file_type"] = "fit"
             df_records_fit["file_number"] = file_number
-            
+
             # Aktivitäts ID für jeden Record dieselbe
-            activity_id = re.sub(r"\D", "", str(df_records_fit["timestamp"][0]))[:-4] # id=datum und uhrzeit des ersten record als string. r"\D" ersetzt alle nicht Zahlen durch "". [:-4] löscht die letzten vier Zahlen (Zeitzone)
+            activity_id = re.sub(r"\D", "", str(df_records_fit["timestamp"][0]))[
+                :-4
+            ]  # id=datum und uhrzeit des ersten record als string. r"\D" ersetzt alle nicht Zahlen durch "". [:-4] löscht die letzten vier Zahlen (Zeitzone)
             df_records_fit.insert(loc=0, column="activity_id", value=activity_id)
 
-            
             gewuenschte_spalten_records = [  # in dieser Liste sind alle Spaltennamen, die in den df kommen sollen
                 "file_number",
                 "activity_id",
@@ -453,7 +460,7 @@ for file in filenames:
                 alle_events.append(values)
             df_events = pd.DataFrame(alle_events)
             df_events["timestamp"] = pd.to_datetime(df_events["timestamp"], errors="coerce", utc=True)
-            df_events["timestamp"] = pd.to_datetime(df_events["timestamp"], utc=True).dt.tz_convert("Europe/Zurich")         
+            df_events["timestamp"] = pd.to_datetime(df_events["timestamp"], utc=True).dt.tz_convert("Europe/Zurich")
             gewuenschte_spalten_events = ["timestamp", "rider_position", "front_gear", "rear_gear"]
             df_events = df_events.reindex(columns=gewuenschte_spalten_events)
 
@@ -487,7 +494,7 @@ for file in filenames:
                 values = lap.get_values()
                 alle_laps.append(values)
             df_laps = pd.DataFrame(alle_laps)
-            try: # gibt teilweise Dateien ohne Runden oder etwas stimmt dort nicht. try/except ist Notlösung
+            try:  # gibt teilweise Dateien ohne Runden oder etwas stimmt dort nicht. try/except ist Notlösung
                 # TODO: try/except entfernen
                 df_laps = df_laps.drop("timestamp", axis="columns")
                 df_laps = df_laps.rename(columns={"start_time": "timestamp", "message_index": "lap"})
@@ -541,14 +548,18 @@ for file in filenames:
                 ]
                 df_laps = df_laps.reindex(columns=gewuenschte_spalten_laps)
                 df_records_merged_fit = pd.merge(df_records_merged_fit, df_laps, on="timestamp", how="left")
-                df_records_merged_fit[gewuenschte_spalten_laps] = df_records_merged_fit[gewuenschte_spalten_laps].ffill()
+                df_records_merged_fit[gewuenschte_spalten_laps] = df_records_merged_fit[
+                    gewuenschte_spalten_laps
+                ].ffill()
 
                 # lap als erste Spalte nach den records (nur zum testen im Excel damit es übersichtlicher ist)
                 col = df_records_merged_fit.pop("lap")  # lap aus dem df nehmen und in col abspeichern
-                position = (len(gewuenschte_spalten_records) + len(gewuenschte_spalten_events) - 1)  # hinter die records und events, - 1 weil Index in Excel eine zusätzliche Spalte ist
+                position = (
+                    len(gewuenschte_spalten_records) + len(gewuenschte_spalten_events) - 1
+                )  # hinter die records und events, - 1 weil Index in Excel eine zusätzliche Spalte ist
                 df_records_merged_fit.insert(position, "lap", col)  # col an der Stelle 16 zum df hinzufügen
             except:
-                print("Fehler bei den Runden") 
+                print("Fehler bei den Runden")
 
             # die dfs in eine Liste speichern [df1, df2, df3, usw.]
             liste_der_record_dfs.append(df_records_merged_fit)
@@ -598,17 +609,25 @@ for file in filenames:
 # nicht immer wieder bei 0 beginnt bei jedem neu hinzugefügten df
 
 df_alle_records = pd.concat(liste_der_record_dfs, axis=0, ignore_index=True)
-df_alle_records.insert(1, "activity_id", df_alle_records.pop("activity_id")) # durch concat wird reihenfolge durcheinandergebracht, mit pop nimmt man die activity_id spalte raus und insert setzt sie an Index Position 0 wieder ein
-df_alle_records.insert(0, "file_number", df_alle_records.pop("file_number")) # durch concat wird reihenfolge durcheinandergebracht, mit pop nimmt man die activity_id spalte raus und insert setzt sie an Index Position 0 wieder ein
+df_alle_records.insert(
+    1, "activity_id", df_alle_records.pop("activity_id")
+)  # durch concat wird reihenfolge durcheinandergebracht, mit pop nimmt man die activity_id spalte raus und insert setzt sie an Index Position 0 wieder ein
+df_alle_records.insert(
+    0, "file_number", df_alle_records.pop("file_number")
+)  # durch concat wird reihenfolge durcheinandergebracht, mit pop nimmt man die activity_id spalte raus und insert setzt sie an Index Position 0 wieder ein
 
 # Duplikate löschen, das geht einfacher laut Claude, aber ich verstehe es nicht. Meine selber erarbeitete Lösung (könnte Probleme machen wegen Index, aber scheint ok zu sein wenn man alles direkt nacheinander macht):
-df2 = df_alle_records.drop_duplicates(subset="file_number") # df2 mit pro Training nur eine Zeile
-df2 = df2.sort_values("file_type") # sortiert alphabetisch, so kommt fit vor tcx und fit wird behalten wenn Duplikate aus fit und tcx besteht
-df2["duplicate"] = df2["activity_id"].duplicated(keep="first") # Spalte hinzufügen in der das zweite Training falls Duplikat markiert wird mit True
-df_alle_records["duplicates"] = df2["duplicate"] # df_alle_records und df2 zusammenfügen
-df_alle_records["duplicates"] = df_alle_records["duplicates"].ffill() # NaN mit True oder False ersetzen
-df_alle_records = df_alle_records[df_alle_records.duplicates == False] # Duplikates Training löschen
-df_alle_records = df_alle_records.drop('duplicates', axis=1) # Spalte mit True/False löschen
+df2 = df_alle_records.drop_duplicates(subset="file_number")  # df2 mit pro Training nur eine Zeile
+df2 = df2.sort_values(
+    "file_type"
+)  # sortiert alphabetisch, so kommt fit vor tcx und fit wird behalten wenn Duplikate aus fit und tcx besteht
+df2["duplicate"] = df2["activity_id"].duplicated(
+    keep="first"
+)  # Spalte hinzufügen in der das zweite Training falls Duplikat markiert wird mit True
+df_alle_records["duplicates"] = df2["duplicate"]  # df_alle_records und df2 zusammenfügen
+df_alle_records["duplicates"] = df_alle_records["duplicates"].ffill()  # NaN mit True oder False ersetzen
+df_alle_records = df_alle_records[df_alle_records.duplicates == False]  # Duplikates Training löschen
+df_alle_records = df_alle_records.drop("duplicates", axis=1)  # Spalte mit True/False löschen
 
 df_alle_records["timestamp"] = df_alle_records["timestamp"].dt.tz_localize(
     None
@@ -624,7 +643,6 @@ df_alle_records.to_excel("df_alle_records.xlsx")
 # nicht immer wieder bei 0 beginnt bei jedem neu hinzugefügten df
 # df_alle_gesamtdaten = pd.concat(liste_der_gesamtdaten_dfs, axis=0, ignore_index=True)
 # df_alle_gesamtdaten.to_excel("df_alle_gesamtdaten.xlsx")
-
 
 
 ende = time.perf_counter()
