@@ -490,76 +490,79 @@ for file in filenames:
             # ----------------------------- #
 
             alle_laps = []
-            for lap in fitfile.get_messages("lap"):
-                values = lap.get_values()
+            for lap in fitfile.get_messages("lap"):  # lap tag hat es nur wenn die Aktivität Runden hat
+                values = lap.get_values()  # ohne Runden bleibt values leer
                 alle_laps.append(values)
-            df_laps = pd.DataFrame(alle_laps)
-            try:  # gibt teilweise Dateien ohne Runden oder etwas stimmt dort nicht. try/except ist Notlösung
-                # TODO: try/except entfernen
-                df_laps = df_laps.drop("timestamp", axis="columns")
-                df_laps = df_laps.rename(columns={"start_time": "timestamp", "message_index": "lap"})
-                df_laps["timestamp"] = pd.to_datetime(df_laps["timestamp"], utc=True).dt.tz_convert("Europe/Zurich")
-                df_laps["timestamp"] = df_laps["timestamp"].dt.tz_convert("Europe/Zurich")
-                df_laps["lap"] += 1  # beginnt sonst mit 0
-                gewuenschte_spalten_laps = [
-                    "timestamp",
-                    "total_timer_time",
-                    "avg_cadence",
-                    "avg_heart_rate",
-                    "avg_left_pco",
-                    "avg_left_pedal_smoothness",
-                    "avg_left_power_phase",
-                    "avg_left_power_phase_peak",
-                    "avg_left_torque_effectiveness",
-                    "avg_power",
-                    "avg_right_pco",
-                    "avg_right_pedal_smoothness",
-                    "avg_right_power_phase",
-                    "avg_right_power_phase_peak",
-                    "avg_right_torque_effectiveness",
-                    "avg_temperature",
-                    "avg_vam",
-                    "enhanced_avg_speed",
-                    "enhanced_max_speed",
-                    "intensity_factor",
-                    "left_right_balance",
-                    "max_cadence",
-                    "max_heart_rate",
-                    "max_power",
-                    "max_temperature",
-                    "lap",
-                    "normalized_power",
-                    "sport",
-                    "stand_count",
-                    "start_position_lat",
-                    "start_position_long",
-                    "sub_sport",
-                    "time_standing",
-                    "total_ascent",
-                    "total_calories",
-                    "total_cycles",
-                    "total_descent",
-                    "total_distance",
-                    "total_elapsed_time",
-                    "total_work",
-                    "end_position_lat",
-                    "end_position_long",
-                    "intensity",
-                ]
-                df_laps = df_laps.reindex(columns=gewuenschte_spalten_laps)
-                df_records_merged_fit = pd.merge(df_records_merged_fit, df_laps, on="timestamp", how="left")
-                df_records_merged_fit[gewuenschte_spalten_laps] = df_records_merged_fit[
-                    gewuenschte_spalten_laps
-                ].ffill()
 
-                # lap als erste Spalte nach den records (nur zum testen im Excel damit es übersichtlicher ist)
-                col = df_records_merged_fit.pop("lap")  # lap aus dem df nehmen und in col abspeichern
-                position = (
-                    len(gewuenschte_spalten_records) + len(gewuenschte_spalten_events) - 1
-                )  # hinter die records und events, - 1 weil Index in Excel eine zusätzliche Spalte ist
-                df_records_merged_fit.insert(position, "lap", col)  # col an der Stelle 16 zum df hinzufügen
-            except:
-                print("Fehler bei den Runden")
+            if not alle_laps:
+                df_laps = pd.DataFrame(df_records_fit["timestamp"][0])
+                df_laps["lap"] = 0
+
+            df_laps = pd.DataFrame(alle_laps)
+            df_laps = df_laps.drop("timestamp", axis="columns")
+            df_laps = df_laps.rename(columns={"start_time": "timestamp", "message_index": "lap"})
+            df_laps["timestamp"] = pd.to_datetime(df_laps["timestamp"], utc=True).dt.tz_convert("Europe/Zurich")
+            df_laps["timestamp"] = df_laps["timestamp"].dt.tz_convert("Europe/Zurich")
+            if (
+                "lap" not in df_laps
+            ):  # es gibt Dateien (bspw. Incyclist) die haben zwar einen lap tag, aber keine Spalte mit message_index/lap weil nur 1 Runde
+                df_laps["lap"] = 0
+            df_laps["lap"] += 1  # beginnt sonst mit 0
+            gewuenschte_spalten_laps = [
+                "timestamp",
+                "total_timer_time",
+                "avg_cadence",
+                "avg_heart_rate",
+                "avg_left_pco",
+                "avg_left_pedal_smoothness",
+                "avg_left_power_phase",
+                "avg_left_power_phase_peak",
+                "avg_left_torque_effectiveness",
+                "avg_power",
+                "avg_right_pco",
+                "avg_right_pedal_smoothness",
+                "avg_right_power_phase",
+                "avg_right_power_phase_peak",
+                "avg_right_torque_effectiveness",
+                "avg_temperature",
+                "avg_vam",
+                "enhanced_avg_speed",
+                "enhanced_max_speed",
+                "intensity_factor",
+                "left_right_balance",
+                "max_cadence",
+                "max_heart_rate",
+                "max_power",
+                "max_temperature",
+                "lap",
+                "normalized_power",
+                "sport",
+                "stand_count",
+                "start_position_lat",
+                "start_position_long",
+                "sub_sport",
+                "time_standing",
+                "total_ascent",
+                "total_calories",
+                "total_cycles",
+                "total_descent",
+                "total_distance",
+                "total_elapsed_time",
+                "total_work",
+                "end_position_lat",
+                "end_position_long",
+                "intensity",
+            ]
+            df_laps = df_laps.reindex(columns=gewuenschte_spalten_laps)
+            df_records_merged_fit = pd.merge(df_records_merged_fit, df_laps, on="timestamp", how="left")
+            df_records_merged_fit[gewuenschte_spalten_laps] = df_records_merged_fit[gewuenschte_spalten_laps].ffill()
+
+            # lap als erste Spalte nach den records (nur zum testen im Excel damit es übersichtlicher ist)
+            col = df_records_merged_fit.pop("lap")  # lap aus dem df nehmen und in col abspeichern
+            position = (
+                len(gewuenschte_spalten_records) + len(gewuenschte_spalten_events) - 1
+            )  # hinter die records und events, - 1 weil Index in Excel eine zusätzliche Spalte ist
+            df_records_merged_fit.insert(position, "lap", col)  # col an der Stelle 16 zum df hinzufügen
 
             # die dfs in eine Liste speichern [df1, df2, df3, usw.]
             liste_der_record_dfs.append(df_records_merged_fit)
