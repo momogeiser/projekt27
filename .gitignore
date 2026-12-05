@@ -3,6 +3,7 @@
 *.tcx
 *.gpx
 *.xlsx
+*.db
 Daten/
 
 # Byte-compiled / optimized / DLL files
