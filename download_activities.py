@@ -23,7 +23,11 @@ DATEN_DIR = BASE_DIR / "Daten"  # Unterordner "Daten"
 client = einloggen()  # Login bei Garmin Connect mit meinen Zugangsdaten aus .env
 
 # Ab Wann Dateien geladen werden sollen
+<<<<<<< HEAD
 activity_start_date = datetime.date(2026, 7, 1)
+=======
+activity_start_date = datetime.date(2026, 11, 20)
+>>>>>>> 1649a819f06bb478d6cba22061c790b94f9a1905
 
 # Aktivitäten herunterladen (Aktivitäten als Liste, in der Liste die jeweilige Aktivität als Dictionary),
 # nur Übersichtsdaten der Aktivität
