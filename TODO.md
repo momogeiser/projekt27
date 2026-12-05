@@ -1,5 +1,11 @@
 # noch zu erledigen
 
+# Import allgemein
+- [ ] Duplikatskontrolle einfügen 
+
+
+
+
 # TCX
 
 # Records
@@ -21,7 +27,7 @@
 - [x] long lat Format
 - [ ] Steigung
 - [x] Lap Index
-- [ ] Rundendaten werden nur bei normalen Files hinzugefügt, bei Incyclist oder Krafttraining braucht es ein Try/Except als Notlösung, hat glaub was mit den Höhenmeter zu tun
+- [x] Rundendaten werden nur bei normalen Files hinzugefügt, bei Incyclist oder Krafttraining braucht es ein Try/Except als Notlösung, hat glaub was mit den Höhenmeter zu tun
 
 # Gesamtdaten
 - [ ] 
