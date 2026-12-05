@@ -32,13 +32,14 @@ DATEN_DIR = BASE_DIR / "Daten"  # Unterordner "Daten"
 # in filenames sind die Dateinamen inkl. Pfad als Name abgespeichert
 
 
+
 filenames = (
     glob.glob(f"{DATEN_DIR}/**/*.fit", recursive=True)
     + glob.glob(f"{DATEN_DIR}/**/*.tcx", recursive=True)
     + glob.glob(f"{DATEN_DIR}/**/*.gpx", recursive=True)
 )
 
-# TODO: Duplikatskontrolle einfügen
+#TODO: Duplikatskontrolle einfügen 
 # aus der Datenbank alle filenames in eine Liste speichern. Dann hier filenames minus filenames_db. So werden nur neue Dateien importiert. Sollte einmal eine Datei umbenannt werden, wird sie importiert fällt aber unten bei der Duplikatskontrolle über den Timestamp wieder raus
 
 
@@ -262,6 +263,7 @@ for file in filenames:
                 diff = gruppen_df["altitude"].diff()
                 anstieg_pro_runde.append(diff[diff > 0].sum())
                 abstieg_pro_runde.append(diff[diff < 0].sum() * -1)
+
 
             # Ende: Runden Elevation P und N ################################################
 
@@ -497,67 +499,43 @@ for file in filenames:
             # ----------------------------- #
 
             alle_laps = []
-
             for lap in fitfile.get_messages("lap"):
-                values = (
-                    lap.get_values()
-                )  # wenn im Training keine Lap ertellt wurde (im file gibt es kein "lap") wird hier nichts abgespeichert
+                values = lap.get_values() # wenn im Training keine Lap ertellt wurde (im file gibt es kein "lap") wird hier nichts abgespeichert
                 alle_laps.append(values)
 
-            if alle_laps:  # wenn im Training eine Lap erstellt wurde
+            if alle_laps: # wenn im Training eine Lap erstellt wurde
                 df_laps = pd.DataFrame(alle_laps)
                 df_laps = df_laps.drop("timestamp", axis="columns")
-                if (
-                    "message_index" not in df_laps
-                ):  # bspw. icTrainer haben keine Laps, gibt weiter unten beim umbbenennen dieser Spalte einen Fehler sonst
+                if "message_index" not in df_laps: # bspw. icTrainer haben keine Laps, gibt weiter unten beim umbbenennen dieser Spalte einen Fehler sonst
                     df_laps["message_index"] = [1]
                 df_laps = df_laps.rename(columns={"start_time": "timestamp", "message_index": "lap"})
                 df_laps["timestamp"] = pd.to_datetime(df_laps["timestamp"], utc=True).dt.tz_convert("Europe/Zurich")
                 df_laps["timestamp"] = df_laps["timestamp"].dt.tz_convert("Europe/Zurich")
                 df_laps["lap"] += 1  # beginnt sonst mit 0
 
+
                 # Powerphase auseinander nehmen (sind pro Zelle vier Werte: Startwinkel, Endwinkel, Bogenlänge und Mittelpunkt der Power-Phase in Grad)
-                df_laps = funktionen.tupel_aufteilen(
-                    df_laps,
-                    "avg_left_power_phase",
-                    [
+                df_laps = funktionen.tupel_aufteilen(df_laps, "avg_left_power_phase", [
                         "avg_left_power_phase_startwinkel",
                         "avg_left_power_phase_endwinkel",
                         "avg_left_power_phase_bogenlänge",
-                        "avg_left_power_phase_mittelpunkt",
-                    ],
-                )
-                df_laps = funktionen.tupel_aufteilen(
-                    df_laps,
-                    "avg_right_power_phase",
-                    [
+                        "avg_left_power_phase_mittelpunkt",],)
+                df_laps = funktionen.tupel_aufteilen(df_laps, "avg_right_power_phase", [
                         "avg_right_power_phase_startwinkel",
                         "avg_right_power_phase_endwinkel",
                         "avg_right_power_phase_bogenlänge",
-                        "avg_right_power_phase_mittelpunkt",
-                    ],
-                )
-                df_laps = funktionen.tupel_aufteilen(
-                    df_laps,
-                    "avg_left_power_phase_peak",
-                    [
+                        "avg_right_power_phase_mittelpunkt",],)
+                df_laps = funktionen.tupel_aufteilen(df_laps, "avg_left_power_phase_peak", [
                         "avg_left_power_phase_startwinkel_peak",
                         "avg_left_power_phase_endwinkel_peak",
                         "avg_left_power_phase_bogenlänge_peak",
-                        "avg_left_power_phase_mittelpunkt_peak",
-                    ],
-                )
-                df_laps = funktionen.tupel_aufteilen(
-                    df_laps,
-                    "avg_right_power_phase_peak",
-                    [
+                        "avg_left_power_phase_mittelpunkt_peak",],)
+                df_laps = funktionen.tupel_aufteilen(df_laps, "avg_right_power_phase_peak", [
                         "avg_right_power_phase_startwinkel_peak",
                         "avg_right_power_phase_endwinkel_peak",
                         "avg_right_power_phase_bogenlänge_peak",
-                        "avg_right_power_phase_mittelpunkt_peak",
-                    ],
-                )
-
+                        "avg_right_power_phase_mittelpunkt_peak",],)
+                
                 gewuenschte_spalten_laps = [
                     "timestamp",
                     "total_timer_time",
@@ -627,79 +605,6 @@ for file in filenames:
                 )  # hinter die records und events, - 1 weil Index in Excel eine zusätzliche Spalte ist
                 df_records_merged_fit.insert(position, "lap", col)  # col an der Stelle 16 zum df hinzufügen
 
-            for lap in fitfile.get_messages("lap"):  # lap tag hat es nur wenn die Aktivität Runden hat
-                values = lap.get_values()  # ohne Runden bleibt values leer
-                alle_laps.append(values)
-
-            if not alle_laps:
-                df_laps = pd.DataFrame(df_records_fit["timestamp"][0])
-                df_laps["lap"] = 0
-
-            df_laps = pd.DataFrame(alle_laps)
-            df_laps = df_laps.drop("timestamp", axis="columns")
-            df_laps = df_laps.rename(columns={"start_time": "timestamp", "message_index": "lap"})
-            df_laps["timestamp"] = pd.to_datetime(df_laps["timestamp"], utc=True).dt.tz_convert("Europe/Zurich")
-            df_laps["timestamp"] = df_laps["timestamp"].dt.tz_convert("Europe/Zurich")
-            if (
-                "lap" not in df_laps
-            ):  # es gibt Dateien (bspw. Incyclist) die haben zwar einen lap tag, aber keine Spalte mit message_index/lap weil nur 1 Runde
-                df_laps["lap"] = 0
-            df_laps["lap"] += 1  # beginnt sonst mit 0
-            gewuenschte_spalten_laps = [
-                "timestamp",
-                "total_timer_time",
-                "avg_cadence",
-                "avg_heart_rate",
-                "avg_left_pco",
-                "avg_left_pedal_smoothness",
-                "avg_left_power_phase",
-                "avg_left_power_phase_peak",
-                "avg_left_torque_effectiveness",
-                "avg_power",
-                "avg_right_pco",
-                "avg_right_pedal_smoothness",
-                "avg_right_power_phase",
-                "avg_right_power_phase_peak",
-                "avg_right_torque_effectiveness",
-                "avg_temperature",
-                "avg_vam",
-                "enhanced_avg_speed",
-                "enhanced_max_speed",
-                "intensity_factor",
-                "left_right_balance",
-                "max_cadence",
-                "max_heart_rate",
-                "max_power",
-                "max_temperature",
-                "lap",
-                "normalized_power",
-                "sport",
-                "stand_count",
-                "start_position_lat",
-                "start_position_long",
-                "sub_sport",
-                "time_standing",
-                "total_ascent",
-                "total_calories",
-                "total_cycles",
-                "total_descent",
-                "total_distance",
-                "total_elapsed_time",
-                "total_work",
-                "end_position_lat",
-                "end_position_long",
-                "intensity",
-            ]
-            df_laps = df_laps.reindex(columns=gewuenschte_spalten_laps)
-            df_records_merged_fit = pd.merge(df_records_merged_fit, df_laps, on="timestamp", how="left")
-            df_records_merged_fit[gewuenschte_spalten_laps] = df_records_merged_fit[gewuenschte_spalten_laps].ffill()
-
-            # lap als erste Spalte nach den records (nur zum testen im Excel damit es übersichtlicher ist)
-            col = df_records_merged_fit.pop("lap")  # lap aus dem df nehmen und in col abspeichern
-            position = (
-                len(gewuenschte_spalten_records) + len(gewuenschte_spalten_events) - 1
-            )  # hinter die records und events, - 1 weil Index in Excel eine zusätzliche Spalte ist
-            df_records_merged_fit.insert(position, "lap", col)  # col an der Stelle 16 zum df hinzufügen
 
             # die dfs in eine Liste speichern [df1, df2, df3, usw.]
             liste_der_record_dfs.append(df_records_merged_fit)
@@ -765,18 +670,14 @@ df2 = df2.sort_values(
 df2["duplicate"] = df2["activity_id"].duplicated(
     keep="first"
 )  # Spalte hinzufügen in der das zweite Training falls Duplikat markiert wird mit True
-duplikate = df2.loc[
-    df2["duplicate"], "activity_id"
-]  # .loc[Zeile, Spalte] => df2["dupliccate"] ist bereits true/false, nimmt also alle Zeilen wenn "duplicate"==true aus der spalte "activity_id"
+duplikate = df2.loc[df2["duplicate"], "activity_id"] # .loc[Zeile, Spalte] => df2["dupliccate"] ist bereits true/false, nimmt also alle Zeilen wenn "duplicate"==true aus der spalte "activity_id"
 df_alle_records["duplicates"] = df2["duplicate"]  # df_alle_records und df2 zusammenfügen
 df_alle_records["duplicates"] = df_alle_records["duplicates"].ffill()  # NaN mit True oder False ersetzen
 df_alle_records = df_alle_records[df_alle_records.duplicates == False]  # Duplikates Training löschen
 if duplikate.empty:
     print(f"Anzahl gelöschte Duplikate: {anzahl_vor - df_alle_records["file_number"].nunique()}")
 else:
-    print(
-        f"Anzahl gelöschte Duplikate: {anzahl_vor - df_alle_records["file_number"].nunique()} (id: {duplikate.to_string(index=False)})"
-    )
+    print(f"Anzahl gelöschte Duplikate: {anzahl_vor - df_alle_records["file_number"].nunique()} (id: {duplikate.to_string(index=False)})")
 # print(f"Anzahl Trainings importiert: {df_alle_records["file_number"].nunique()}")
 df_alle_records = df_alle_records.drop("duplicates", axis=1)  # Spalte mit True/False löschen
 df_alle_records["timestamp"] = df_alle_records["timestamp"].dt.tz_localize(
@@ -800,10 +701,10 @@ df_alle_records.to_excel("df_alle_records.xlsx")
 # ------------------------------------ #
 
 # Verbindung herstellen
-connection = sqlite3.connect("records.db")  # Datenbank wird neu ertellt wenn sie nicht schon existiert
+connection = sqlite3.connect('records.db') # Datenbank wird neu ertellt wenn sie nicht schon existiert
 
 # Dataframe als Tabelle "records" in Datenbank 8zu der eine Verbindung aufgebaut wurde) abspeichern
-df_alle_records.to_sql("records", connection, if_exists="replace", index=False)
+df_alle_records.to_sql('records', connection, if_exists="replace", index=False)
 
 
 # cursor = connection.cursor()
