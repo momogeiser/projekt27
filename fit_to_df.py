@@ -352,30 +352,30 @@ for file in filenames:
 
             # hier noch IF und TSS berechnen, dafür braucht man aber FTP. FTP Wert vom letzten fit file verwenden.
             a_daten_tcx = {
+                "file_type": "tcx",
                 "file_number": file_number,
                 "activity_id": activity_id,
-                "datum": df_records_tcx["timestamp"][0].strftime("%d. %B %Y (%A)"),
-                "startzeit": df_records_tcx["timestamp"][0].strftime("%H:%M:%S"),
-                "sportart": sportart if sportart is not None else None,
+                "timestamp": df_records_tcx["timestamp"][0],
+                "sport": sportart if sportart is not None else None,
                 "device": device if device is not None else None,
-                "distanz": distanz if distanz is not None else None,
-                "dauer_netto": dauer_n if dauer_n is not None else None,
-                "dauer_brutto": dauer_b if dauer_b is not None else None,
-                "speed": speed if speed is not None else None,
+                "total_distance": distanz if distanz is not None else None,
+                "total_timer_time": dauer_n if dauer_n is not None else None,
+                "total_elapsed_time": dauer_b if dauer_b is not None else None,
+                "avg_speed": speed if speed is not None else None,
                 "max_speed": max_speed if max_speed is not None else None,
-                "kalorien": kalorien if kalorien is not None else None,
-                "max_puls": max_puls if max_puls is not None else None,
+                "total_calories": kalorien if kalorien is not None else None,
+                "max_heart_rate": max_puls if max_puls is not None else None,
                 "max_cadence": max_cadence if max_cadence is not None else None,
                 "max_power": max_power if max_power is not None else None,
-                "heart_rate": heart_rate if heart_rate is not None else None,
-                "power": power if power is not None else None,
-                "cadence": cadence if cadence is not None else None,
-                "ascent": ascent if ascent is not None else None,
-                "descent": descent if descent is not None else None,
+                "avg_heart_rate": heart_rate if heart_rate is not None else None,
+                "avg_power": power if power is not None else None,
+                "avg_cadence": cadence if cadence is not None else None,
+                "total_ascent": ascent if ascent is not None else None,
+                "total_descent": descent if descent is not None else None,
                 "max_alt": max_alt if max_alt is not None else None,
                 "min_alt": min_alt if min_alt is not None else None,
-                "vam": vam if vam is not None else None,
-                "pwr_np": pwr_np if pwr_np is not None else None,
+                "avg_vam": vam if vam is not None else None,
+                "normalized_power": pwr_np if pwr_np is not None else None,
                 "vi": vi if vi is not None else None,
             }
 
@@ -406,6 +406,7 @@ for file in filenames:
             for record in fitfile.get_messages("record"):  # durch jede Zeile iterieren, 1 pro Sekunde
                 values = record.get_values()  # values ist ein Dict mit allen Daten einer Sekunde
                 alle_records_fit.append(values)  # die Werte einer Sekunde in die Liste aller Einträge hinzufügen
+            
             df_records_fit = pd.DataFrame(alle_records_fit)  # Liste aller Einträge zu einem df machen
             df_records_fit["timestamp"] = (
                 df_records_fit["timestamp"].dt.tz_localize("UTC").dt.tz_convert("Europe/Zurich")
@@ -513,7 +514,6 @@ for file in filenames:
                 df_laps["timestamp"] = df_laps["timestamp"].dt.tz_convert("Europe/Zurich")
                 df_laps["lap"] += 1  # beginnt sonst mit 0
 
-
                 # Powerphase auseinander nehmen (sind pro Zelle vier Werte: Startwinkel, Endwinkel, Bogenlänge und Mittelpunkt der Power-Phase in Grad)
                 df_laps = funktionen.tupel_aufteilen(df_laps, "avg_left_power_phase", [
                         "avg_left_power_phase_startwinkel",
@@ -609,6 +609,99 @@ for file in filenames:
             # die dfs in eine Liste speichern [df1, df2, df3, usw.]
             liste_der_record_dfs.append(df_records_merged_fit)
 
+
+            # --------------------------------------- #
+            #  Aufbereiten der Aktivitätsdaten (FIT)  #
+            # --------------------------------------- #
+
+            df_activities_merged_fit = pd.DataFrame()
+            activities = []
+            for s in fitfile.get_messages("session"):
+                values = s.get_values()
+                activities.append(values)
+            df_activities = pd.DataFrame(activities)
+            df_activities["activity_id"] = activity_id
+            df_activities["file_type"] = "fit"
+            df_activities["file_number"] = file_number
+            df_activities["device"] = "tbd"
+            df_activities["vi"] = "tbd"
+            df_activities["min_alt"] = "tbd"
+            df_activities["max_alt"] = "tbd"
+            
+            gewuenschte_spalten_activity = [
+                "activity_id",
+                "file_number",
+                "file_type",
+                'timestamp',
+                'start_position_lat',
+                'total_elapsed_time',
+                'total_timer_time',
+                'total_distance',
+                'total_cycles',
+                'nec_lat',
+                'nec_long',
+                'swc_lat',
+                'swc_long',
+                'unknown_38',
+                'unknown_39',
+                'total_work',
+                'time_standing',
+                'avg_left_power_phase',
+                'avg_left_power_phase_peak',
+                'avg_right_power_phase',
+                'avg_right_power_phase_peak',
+                'avg_power_position',
+                'max_power_position',
+                'enhanced_avg_speed',
+                'enhanced_max_speed',
+                'total_calories',
+                'avg_power',
+                'max_power',
+                'total_ascent',
+                'total_descent',
+                'num_laps',
+                'normalized_power',
+                'training_stress_score',
+                'intensity_factor',
+                'left_right_balance',
+                'threshold_power',
+                'stand_count',
+                'avg_vam',
+                'sport',
+                'sub_sport',
+                'avg_heart_rate',
+                'max_heart_rate',
+                'avg_cadence',
+                'max_cadence',
+                'total_training_effect',
+                'avg_temperature', 
+                'max_temperature',
+                'avg_fractional_cadence',
+                'max_fractional_cadence',
+                'avg_left_torque_effectiveness',
+                'avg_right_torque_effectiveness',
+                'avg_left_pedal_smoothness',
+                'avg_right_pedal_smoothness',
+                'avg_left_pco',
+                'avg_right_pco',
+                'avg_cadence_position',
+                'max_cadence_position',
+                'total_anaerobic_training_effect',
+                "device",
+                "vi",
+                "min_alt",
+                "max_alt"]
+
+            df_activities = df_activities.reindex(columns=gewuenschte_spalten_activity)
+            
+            df_activities["timestamp"] = pd.to_datetime(df_activities["timestamp"], utc=True).dt.tz_convert("Europe/Zurich")
+            df_activities["timestamp"] = df_activities["timestamp"].dt.tz_convert("Europe/Zurich")
+            
+            df_activities = df_activities.rename(columns={"enhanced_avg_speed": "avg_speed", "enhanced_max_speed": "max_speed"})
+
+            liste_der_gesamtdaten_dfs.append(df_activities)
+
+            
             # -------------------------- #
             #  Profil Daten hinzufügen   #
             # -------------------------- #
@@ -692,8 +785,10 @@ df_alle_records.to_excel("df_alle_records.xlsx")
 
 # axis=0 damit df untereinander zusammengefügt werden, ignore_index=True damit Index im neuen file 0 bis n ist und
 # nicht immer wieder bei 0 beginnt bei jedem neu hinzugefügten df
-# df_alle_gesamtdaten = pd.concat(liste_der_gesamtdaten_dfs, axis=0, ignore_index=True)
-# df_alle_gesamtdaten.to_excel("df_alle_gesamtdaten.xlsx")
+
+df_alle_gesamtdaten = pd.concat(liste_der_gesamtdaten_dfs, axis=0, ignore_index=True)
+df_alle_gesamtdaten["timestamp"] = df_alle_gesamtdaten["timestamp"].dt.tz_localize(None)  # Zeitzone entfernen, sonst kann man df nicht zu excel exportieren
+df_alle_gesamtdaten.to_excel("df_alle_gesamtdaten.xlsx")
 
 
 # ------------------------------------ #
@@ -704,7 +799,7 @@ df_alle_records.to_excel("df_alle_records.xlsx")
 connection = sqlite3.connect('records.db') # Datenbank wird neu ertellt wenn sie nicht schon existiert
 
 # Dataframe als Tabelle "records" in Datenbank 8zu der eine Verbindung aufgebaut wurde) abspeichern
-df_alle_records.to_sql('records', connection, if_exists="replace", index=False)
+# df_alle_records.to_sql('records', connection, if_exists="replace", index=False)
 
 
 # cursor = connection.cursor()
@@ -712,7 +807,7 @@ df_alle_records.to_sql('records', connection, if_exists="replace", index=False)
 # df_alle_records.to_sql('df_alle_records', connection, if_exists="replace")
 
 
-connection.close()
+# connection.close()
 
 
 # # ----------------------------------------- #
