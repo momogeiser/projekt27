@@ -43,6 +43,7 @@ filenames = (
 
 
 fehlerhafte_dateien = []  # Liste mit Dateien die nicht geladen werden konnten (bspw. fehlerhaftes Datum usw.)
+anzahl_fehlerhafte_dateien = 0
 
 # für den Print wie viele schon importiert wurden
 anzahl_files = len(filenames)
@@ -156,9 +157,9 @@ for file in filenames:
             # Steigung für jeden Record
             diff_alt = df_records_tcx["altitude"].diff()
             diff_dist = df_records_tcx["distance"].diff()
-            df_records_tcx["Steigung"] = (diff_alt / diff_dist * 100).replace(
-                [np.inf, -np.inf], np.nan
-            )  # falls dist=0 würde es "inf" (infinity) und fehler geben
+            # df_records_tcx["Steigung"] = (diff_alt / diff_dist * 100).replace(
+            #     [np.inf, -np.inf], np.nan
+            # )  # falls dist=0 würde es "inf" (infinity) und fehler geben
 
             # Aktivitäts ID für jeden Record dieselbe
             activity_id = re.sub(r"\D", "", str(df_records_tcx["timestamp"][0]))[
@@ -385,7 +386,7 @@ for file in filenames:
             liste_der_record_dfs.append(df_records_tcx)
 
             anzahl_importe += 1
-            print(f"Importiert: {anzahl_importe} von {anzahl_files}")
+            print(f"Importiert: {anzahl_importe} von {anzahl_files} (tcx)")
 
         elif file.endswith(".fit"):
 
@@ -405,10 +406,17 @@ for file in filenames:
                 values = record.get_values()  # values ist ein Dict mit allen Daten einer Sekunde
                 alle_records_fit.append(values)  # die Werte einer Sekunde in die Liste aller Einträge hinzufügen
 
+            if not alle_records_fit: # es gibt leere Dateien (1KB) von Garmin Connect
+                print("leeres file")
+                anzahl_fehlerhafte_dateien += 1
+                continue
+
             df_records_fit = pd.DataFrame(alle_records_fit)  # Liste aller Einträge zu einem df machen
+            
             df_records_fit["timestamp"] = (
                 df_records_fit["timestamp"].dt.tz_localize("UTC").dt.tz_convert("Europe/Zurich")
             )
+            
             if "left_right_balance" in df_records_fit.columns:  # braucht if weil wenn Variable nicht vorhanden = Fehler
                 df_records_fit["balance_pct_rechts"] = df_records_fit["left_right_balance"].apply(
                     funktionen.decode_balance
@@ -462,11 +470,16 @@ for file in filenames:
             df_records_merged_fit = pd.DataFrame()
             alle_events = []
 
+            
             for event in fitfile.get_messages("event"):
                 values = event.get_values()
                 alle_events.append(values)
+            
             df_events = pd.DataFrame(alle_events)
-
+            
+            if df_events.empty: # es gibt wenige Dateien ohne events (bspw. Laufband 27.01.2026)
+                df_events["timestamp"] = df_records_fit["timestamp"][0]
+            
             df_events["timestamp"] = pd.to_datetime(df_events["timestamp"], errors="coerce", utc=True)
             df_events["timestamp"] = pd.to_datetime(df_events["timestamp"], utc=True).dt.tz_convert("Europe/Zurich")
             gewuenschte_spalten_events = ["timestamp", "rider_position", "front_gear", "rear_gear"]
@@ -507,56 +520,24 @@ for file in filenames:
             if alle_laps:  # wenn im Training eine Lap erstellt wurde
                 df_laps = pd.DataFrame(alle_laps)
                 df_laps = df_laps.drop("timestamp", axis="columns")
-                if (
-                    "message_index" not in df_laps
-                ):  # bspw. icTrainer haben keine Laps, gibt weiter unten beim umbbenennen dieser Spalte einen Fehler sonst
+
+                
+                if ("message_index" not in df_laps) and len(df_laps) == 1:  # bspw. icTrainer haben keine Laps, gibt weiter unten beim umbenennen dieser Spalte einen Fehler sonst
                     df_laps["message_index"] = [1]
+
+                if ("message_index" not in df_laps) and len(df_laps) > 1:  # wenige Dateien haben zwar Runden, aber keinen message_index (evtl. wenn GPS Track bearbeitet wurde)
+                    df_laps["message_index"] = list(range(len(df_laps)))
+
                 df_laps = df_laps.rename(columns={"start_time": "timestamp", "message_index": "lap"})
                 df_laps["timestamp"] = pd.to_datetime(df_laps["timestamp"], utc=True).dt.tz_convert("Europe/Zurich")
                 df_laps["timestamp"] = df_laps["timestamp"].dt.tz_convert("Europe/Zurich")
                 df_laps["lap"] += 1  # beginnt sonst mit 0
 
                 # Powerphase auseinander nehmen (sind pro Zelle vier Werte: Startwinkel, Endwinkel, Bogenlänge und Mittelpunkt der Power-Phase in Grad)
-                df_laps = funktionen.tupel_aufteilen(
-                    df_laps,
-                    "avg_left_power_phase",
-                    [
-                        "avg_left_power_phase_startwinkel",
-                        "avg_left_power_phase_endwinkel",
-                        "avg_left_power_phase_bogenlänge",
-                        "avg_left_power_phase_mittelpunkt",
-                    ],
-                )
-                df_laps = funktionen.tupel_aufteilen(
-                    df_laps,
-                    "avg_right_power_phase",
-                    [
-                        "avg_right_power_phase_startwinkel",
-                        "avg_right_power_phase_endwinkel",
-                        "avg_right_power_phase_bogenlänge",
-                        "avg_right_power_phase_mittelpunkt",
-                    ],
-                )
-                df_laps = funktionen.tupel_aufteilen(
-                    df_laps,
-                    "avg_left_power_phase_peak",
-                    [
-                        "avg_left_power_phase_startwinkel_peak",
-                        "avg_left_power_phase_endwinkel_peak",
-                        "avg_left_power_phase_bogenlänge_peak",
-                        "avg_left_power_phase_mittelpunkt_peak",
-                    ],
-                )
-                df_laps = funktionen.tupel_aufteilen(
-                    df_laps,
-                    "avg_right_power_phase_peak",
-                    [
-                        "avg_right_power_phase_startwinkel_peak",
-                        "avg_right_power_phase_endwinkel_peak",
-                        "avg_right_power_phase_bogenlänge_peak",
-                        "avg_right_power_phase_mittelpunkt_peak",
-                    ],
-                )
+                df_laps = funktionen.tupel_aufteilen(df_laps, "avg_left_power_phase", ["avg_left_power_phase_startwinkel", "avg_left_power_phase_endwinkel", "avg_left_power_phase_bogenlänge", "avg_left_power_phase_mittelpunkt",],)
+                df_laps = funktionen.tupel_aufteilen(df_laps, "avg_right_power_phase", ["avg_right_power_phase_startwinkel", "avg_right_power_phase_endwinkel", "avg_right_power_phase_bogenlänge", "avg_right_power_phase_mittelpunkt",],)
+                df_laps = funktionen.tupel_aufteilen(df_laps, "avg_left_power_phase_peak", ["avg_left_power_phase_startwinkel_peak", "avg_left_power_phase_endwinkel_peak", "avg_left_power_phase_bogenlänge_peak", "avg_left_power_phase_mittelpunkt_peak",],)
+                df_laps = funktionen.tupel_aufteilen(df_laps, "avg_right_power_phase_peak", ["avg_right_power_phase_startwinkel_peak", "avg_right_power_phase_endwinkel_peak", "avg_right_power_phase_bogenlänge_peak", "avg_right_power_phase_mittelpunkt_peak",],)
 
                 gewuenschte_spalten_laps = [
                     "timestamp",
@@ -648,6 +629,17 @@ for file in filenames:
             df_activities["min_alt"] = "tbd"
             df_activities["max_alt"] = "tbd"
 
+            # Powerphase auseinander nehmen (sind pro Zelle vier Werte: Startwinkel, Endwinkel, Bogenlänge und Mittelpunkt der Power-Phase in Grad)
+            df_activities = funktionen.tupel_aufteilen(df_activities, "avg_left_power_phase", ["avg_left_power_phase_startwinkel", "avg_left_power_phase_endwinkel", "avg_left_power_phase_bogenlänge", "avg_left_power_phase_mittelpunkt",],)
+            df_activities = funktionen.tupel_aufteilen(df_activities, "avg_right_power_phase", ["avg_right_power_phase_startwinkel", "avg_right_power_phase_endwinkel", "avg_right_power_phase_bogenlänge", "avg_right_power_phase_mittelpunkt",],)
+            df_activities = funktionen.tupel_aufteilen(df_activities, "avg_left_power_phase_peak", ["avg_left_power_phase_startwinkel_peak", "avg_left_power_phase_endwinkel_peak", "avg_left_power_phase_bogenlänge_peak", "avg_left_power_phase_mittelpunkt_peak",],)
+            df_activities = funktionen.tupel_aufteilen(df_activities, "avg_right_power_phase_peak", ["avg_right_power_phase_startwinkel_peak", "avg_right_power_phase_endwinkel_peak", "avg_right_power_phase_bogenlänge_peak", "avg_right_power_phase_mittelpunkt_peak",],)
+
+            df_activities = funktionen.tupel_aufteilen(df_activities, "avg_power_position", ["avg_power_seated", "avg_power_standing",],)
+            df_activities = funktionen.tupel_aufteilen(df_activities, "max_power_position", ["max_power_seated", "max_power_standing",],)
+            df_activities = funktionen.tupel_aufteilen(df_activities, "avg_cadence_position", ["avg_cadence_seated", "avg_cadence_standing",],)
+            df_activities = funktionen.tupel_aufteilen(df_activities, "max_cadence_position", ["max_cadence_seated", "max_cadence_standing",],)
+
             gewuenschte_spalten_activity = [
                 "activity_id",
                 "file_number",
@@ -666,12 +658,30 @@ for file in filenames:
                 "unknown_39",
                 "total_work",
                 "time_standing",
-                "avg_left_power_phase",
-                "avg_left_power_phase_peak",
-                "avg_right_power_phase",
-                "avg_right_power_phase_peak",
-                "avg_power_position",
-                "max_power_position",
+                "avg_left_power_phase_startwinkel",
+                "avg_left_power_phase_endwinkel",
+                "avg_left_power_phase_bogenlänge",
+                "avg_left_power_phase_mittelpunkt",
+                "avg_left_power_phase_startwinkel_peak",
+                "avg_left_power_phase_endwinkel_peak",
+                "avg_left_power_phase_bogenlänge_peak",
+                "avg_left_power_phase_mittelpunkt_peak",
+                "avg_right_power_phase_startwinkel",
+                "avg_right_power_phase_endwinkel",
+                "avg_right_power_phase_bogenlänge",
+                "avg_right_power_phase_mittelpunkt",
+                "avg_right_power_phase_startwinkel_peak",
+                "avg_right_power_phase_endwinkel_peak",
+                "avg_right_power_phase_bogenlänge_peak",
+                "avg_right_power_phase_mittelpunkt_peak",
+                "avg_power_seated",
+                "avg_power_standing",
+                "max_power_seated",
+                "max_power_standing",
+                "avg_cadence_seated",
+                "avg_cadence_standing",
+                "max_cadence_seated",
+                "max_cadence_standing",
                 "enhanced_avg_speed",
                 "enhanced_max_speed",
                 "total_calories",
@@ -704,8 +714,6 @@ for file in filenames:
                 "avg_right_pedal_smoothness",
                 "avg_left_pco",
                 "avg_right_pco",
-                "avg_cadence_position",
-                "max_cadence_position",
                 "total_anaerobic_training_effect",
                 "device",
                 "vi",
@@ -714,6 +722,7 @@ for file in filenames:
             ]
 
             df_activities = df_activities.reindex(columns=gewuenschte_spalten_activity)
+
 
             df_activities["timestamp"] = pd.to_datetime(df_activities["timestamp"], utc=True).dt.tz_convert(
                 "Europe/Zurich"
@@ -756,7 +765,7 @@ for file in filenames:
             # df_user_data = df_user_data.reindex(columns=gewuenschte_spalten_user_data)
 
             anzahl_importe += 1
-            print(f"Importiert: {anzahl_importe} von {anzahl_files}")
+            print(f"Importiert: {anzahl_importe} von {anzahl_files} (fit)")
 
     except Exception as e:
         traceback.print_exc()
@@ -799,7 +808,8 @@ else:
     print(
         f"Anzahl gelöschte Duplikate: {anzahl_vor - df_alle_records["file_number"].nunique()} (id: {duplikate.to_string(index=False)})"
     )
-# print(f"Anzahl Trainings importiert: {df_alle_records["file_number"].nunique()}")
+print(f"Anzahl fehlerhafte Dateien: {anzahl_fehlerhafte_dateien} ({anzahl_fehlerhafte_dateien})")
+print(f"Anzahl Trainings importiert: {df_alle_records["file_number"].nunique()}")
 df_alle_records = df_alle_records.drop("duplicates", axis=1)  # Spalte mit True/False löschen
 
 
@@ -818,8 +828,8 @@ df_alle_records = df_alle_records.drop("duplicates", axis=1)  # Spalte mit True/
 df_alle_gesamtdaten = pd.concat(liste_der_gesamtdaten_dfs, axis=0, ignore_index=True)
 
 # Excel-Export
-# df_alle_gesamtdaten["timestamp"] = df_alle_gesamtdaten["timestamp"].dt.tz_localize(None)  # Zeitzone entfernen, sonst kann man df nicht zu excel exportieren
-# df_alle_gesamtdaten.to_excel("df_alle_gesamtdaten.xlsx")
+df_alle_gesamtdaten["timestamp"] = df_alle_gesamtdaten["timestamp"].dt.tz_localize(None)  # Zeitzone entfernen, sonst kann man df nicht zu excel exportieren
+df_alle_gesamtdaten.to_excel("df_alle_gesamtdaten.xlsx")
 
 
 # ------------------------------------ #
@@ -827,11 +837,11 @@ df_alle_gesamtdaten = pd.concat(liste_der_gesamtdaten_dfs, axis=0, ignore_index=
 # ------------------------------------ #
 
 # Verbindung herstellen
-connection = sqlite3.connect("records.db")  # Datenbank wird neu ertellt wenn sie nicht schon existiert
+connection = sqlite3.connect("project27.db")  # Datenbank wird neu ertellt wenn sie nicht schon existiert
 
 # Dataframe als Tabelle "records" in Datenbank 8zu der eine Verbindung aufgebaut wurde) abspeichern
-# df_alle_records.to_sql("records", connection, if_exists="append", index=False)
-df_alle_gesamtdaten.to_sql("activities", connection, if_exists="append", index=False)
+df_alle_records.to_sql("records", connection, if_exists="replace", index=False)
+df_alle_gesamtdaten.to_sql("activities", connection, if_exists="replace", index=False)
 
 
 # cursor = connection.cursor()
