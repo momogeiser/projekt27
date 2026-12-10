@@ -19,7 +19,7 @@ import xlsxwriter  # zum testen
 from pathlib import Path  # für
 import time
 import sqlite3
-import download_activities
+# import download_activities
 
 start = time.perf_counter()  # zum Messen wie lange das Skript dauert
 
@@ -463,6 +463,7 @@ for file in filenames:
                 columns=gewuenschte_spalten_records
             )  # df mit nur den gewünschten Spalten. Ist eine nicht da (bspw. power), gibt es keinen Fehler sondern n.a.
 
+            
             # ------------------------------------------ #
             #  Events zu den Records hinzufügen (FIT)    #
             # ------------------------------------------ #
@@ -605,9 +606,21 @@ for file in filenames:
                 col = df_records_merged_fit.pop("lap")  # lap aus dem df nehmen und in col abspeichern
                 position = (
                     len(gewuenschte_spalten_records) + len(gewuenschte_spalten_events) - 1
-                )  # hinter die records und events, - 1 weil Index in Excel eine zusätzliche Spalte ist
+                )  # hinter die records und events, - 1 weil Index in Excel eine zusätzliche Spalte ist                
                 df_records_merged_fit.insert(position, "lap", col)  # col an der Stelle 16 zum df hinzufügen
 
+
+            numeric_cols = ["speed",
+                            "altitude",
+                            "heart_rate",
+                            "temperature",
+                            "balance_pct_rechts",
+                            "rider_position",
+                            "front_gear",
+                            "rear_gear",
+                            "intensity",]
+            df_records_merged_fit[numeric_cols] = df_records_merged_fit[numeric_cols].apply(pd.to_numeric, errors="coerce")
+            
             # die dfs in eine Liste speichern [df1, df2, df3, usw.]
             liste_der_record_dfs.append(df_records_merged_fit)
 
@@ -830,7 +843,6 @@ df_alle_gesamtdaten = pd.concat(liste_der_gesamtdaten_dfs, axis=0, ignore_index=
 # Excel-Export
 df_alle_gesamtdaten["timestamp"] = df_alle_gesamtdaten["timestamp"].dt.tz_localize(None)  # Zeitzone entfernen, sonst kann man df nicht zu excel exportieren
 df_alle_gesamtdaten.to_excel("df_alle_gesamtdaten.xlsx")
-
 
 # ------------------------------------ #
 #  Dataframe in Datenbank abspeichern  #

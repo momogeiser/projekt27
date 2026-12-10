@@ -5,6 +5,7 @@
 *.xlsx
 *.db
 Daten/
+Karten/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

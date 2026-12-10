@@ -42,10 +42,13 @@ vorhanden_id = [s.removesuffix("_ACTIVITY.fit") for s in vorhanden]
 for activity in activities:  # loop durch alle Aktivitäten aus der Liste activities
     activity_id = str(activity["activityId"])  # ID wird von int zu String umgewandelt
     if activity_id not in vorhanden_id:  # nur wenn ID noch nicht vorhanden ist (Duplikatskontrolle)
-        data = client.download_activity(  # data ist von Typ bytes
-            activity_id,
-            dl_fmt=Garmin.ActivityDownloadFormat.ORIGINAL,  # ID als String, ORIGINAL für .fit
-        )
+        try:
+            data = client.download_activity(  # data ist von Typ bytes
+                activity_id,
+                dl_fmt=Garmin.ActivityDownloadFormat.ORIGINAL,  # ID als String, ORIGINAL für .fit
+            )
+        except:
+            print(f"Fehler bei: {activity_id}")
         # zipfile.ZipFile ist eine Klasse (ein Werkzeug) die mit Zip Dateien umgehen kann / data ist Bytes Objekt,
         # das so nicht gelesen werden kann. BytesIO() ist eine Funktion, die eine normale Datei vortäuscht damit sie entpackt werden kann
         # Logik von with ... as zf: die Bytes Datei aus dem Zip-File wird als Variable zf gespeichert
