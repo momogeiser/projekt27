@@ -4,39 +4,40 @@ import numpy as np
 import sqlite3
 
 
-
-connection = sqlite3.connect('project27.db') # Datenbank wird neu ertellt wenn sie nicht schon existiert
+connection = sqlite3.connect('project27.db')
 
 df = pd.read_sql_query("SELECT * from activities", connection)
 
-df["timestamp"] = pd.to_datetime(df["timestamp"])
-maske = df["timestamp"].between("2026-01-01", "2027-01-01", inclusive='left')
+maske = df["sport"].isin(["cycling", "running", "swimming"])
+df_stunden = df.loc[maske][["timestamp", "total_timer_time", "sport"]]
+df_stunden["stunden"] = df_stunden["total_timer_time"] / 3600
 
 
-trainingszeit = round(df.loc[maske, "total_timer_time"].sum() / 3600)
+df_stunden["maske"] =  df_stunden["timestamp"] < "2023-01-01"
+df_1 = pd.DataFrame()
+
+
+st.title("Hallo Momo")
+st.write("So viele Stunden hast du pro Sportart trainiert:")
+
+with st.container(horizontal=True, wrap=False):
+    cb_vor = st.checkbox("bis 2023")
+    cb_nach = st.checkbox("ab 2023")
+
+
+if not cb_vor and not cb_nach:
+    st.warning("bitte wähle einen Zeitraum")
+elif cb_vor and cb_nach:
+    df_1 = df_stunden[["sport", "stunden"]]
+elif cb_nach and not cb_vor:
+    df_1 = df_stunden.loc[df_stunden["maske"]==False][["sport", "stunden"]]
+elif cb_vor and not cb_nach:
+    df_1 = df_stunden.loc[df_stunden["maske"]==True][["sport", "stunden"]]
+
+if cb_vor or cb_nach:
+    st.bar_chart(df_1, x="sport", y="stunden")
 
 
 
 
-st.title(":rainbow[Hallo Momo]")
-
-option = st.selectbox(
-    "Jahr",
-    ("2025", "2026"),
-)
-
-
-st.markdown(
-    f""" 
-    **Das war dein sportliches Jahr {option}**
-    
-    Du hast {trainingszeit}h trainiert!
-
-    """
-)
-
-if st.button("Top!"):
-    st.balloons()
-
-
-
+# streamlit run test_dashboard.py

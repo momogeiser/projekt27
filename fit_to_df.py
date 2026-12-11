@@ -19,7 +19,7 @@ import xlsxwriter  # zum testen
 from pathlib import Path  # für
 import time
 import sqlite3
-# import download_activities
+import download_activities
 
 start = time.perf_counter()  # zum Messen wie lange das Skript dauert
 
@@ -40,6 +40,8 @@ filenames = (
 
 # TODO: Duplikatskontrolle einfügen
 # aus der Datenbank alle filenames in eine Liste speichern. Dann hier filenames minus filenames_db. So werden nur neue Dateien importiert. Sollte einmal eine Datei umbenannt werden, wird sie importiert fällt aber unten bei der Duplikatskontrolle über den Timestamp wieder raus
+
+
 
 
 fehlerhafte_dateien = []  # Liste mit Dateien die nicht geladen werden konnten (bspw. fehlerhaftes Datum usw.)
@@ -281,8 +283,16 @@ for file in filenames:
             df_runden_tcx["runden_vi"] = vi_lap
             df_runden_tcx["runden_max_alt"] = max_alt_lap
             df_runden_tcx["runden_min_alt"] = min_alt_lap
-            df_runden_tcx["runden_anstieg"] = anstieg_pro_runde
-            df_runden_tcx["runden_abstieg"] = abstieg_pro_runde
+            # TODO: Hier gibt es macnchmal einen Fehler
+            # ValueError: Length of values (0) does not match length of index (1)
+            try:
+                df_runden_tcx["runden_anstieg"] = anstieg_pro_runde
+                df_runden_tcx["runden_abstieg"] = abstieg_pro_runde
+            except:
+                fehlerhafte_dateien.append(file)
+                anzahl_fehlerhafte_dateien += 1
+                print(f"Fehler wegen Runden Anstieg bei {file}")
+
             numeric_cols = [
                 "runden_dauer_netto",
                 "runden_dauer_brutto",
@@ -405,14 +415,22 @@ for file in filenames:
             for record in fitfile.get_messages("record"):  # durch jede Zeile iterieren, 1 pro Sekunde
                 values = record.get_values()  # values ist ein Dict mit allen Daten einer Sekunde
                 alle_records_fit.append(values)  # die Werte einer Sekunde in die Liste aller Einträge hinzufügen
+            
+            if alle_records_fit[0]["timestamp"] == None: # Schwimmtrainings auf der Bahn haben keine Records nur Bahnen und Laps
+                alle_records_fit = []
+                print(f"Schwimmen {file}")
+                for record in fitfile.get_messages("length"):
+                    values = record.get_values()
+                    values["timestamp"] = values["start_time"]
+                    alle_records_fit.append(values)
 
             if not alle_records_fit: # es gibt leere Dateien (1KB) von Garmin Connect
                 print("leeres file")
                 anzahl_fehlerhafte_dateien += 1
                 continue
-
-            df_records_fit = pd.DataFrame(alle_records_fit)  # Liste aller Einträge zu einem df machen
             
+            df_records_fit = pd.DataFrame(alle_records_fit)  # Liste aller Einträge zu einem df machen
+
             df_records_fit["timestamp"] = (
                 df_records_fit["timestamp"].dt.tz_localize("UTC").dt.tz_convert("Europe/Zurich")
             )
@@ -540,63 +558,67 @@ for file in filenames:
                 df_laps = funktionen.tupel_aufteilen(df_laps, "avg_left_power_phase_peak", ["avg_left_power_phase_startwinkel_peak", "avg_left_power_phase_endwinkel_peak", "avg_left_power_phase_bogenlänge_peak", "avg_left_power_phase_mittelpunkt_peak",],)
                 df_laps = funktionen.tupel_aufteilen(df_laps, "avg_right_power_phase_peak", ["avg_right_power_phase_startwinkel_peak", "avg_right_power_phase_endwinkel_peak", "avg_right_power_phase_bogenlänge_peak", "avg_right_power_phase_mittelpunkt_peak",],)
 
-                gewuenschte_spalten_laps = [
-                    "timestamp",
-                    "total_timer_time",
-                    "avg_cadence",
-                    "avg_heart_rate",
-                    "avg_left_pco",
-                    "avg_left_pedal_smoothness",
-                    "avg_left_power_phase_startwinkel",
-                    "avg_left_power_phase_endwinkel",
-                    "avg_left_power_phase_bogenlänge",
-                    "avg_left_power_phase_mittelpunkt",
-                    "avg_left_power_phase_startwinkel_peak",
-                    "avg_left_power_phase_endwinkel_peak",
-                    "avg_left_power_phase_bogenlänge_peak",
-                    "avg_left_power_phase_mittelpunkt_peak",
-                    "avg_left_torque_effectiveness",
-                    "avg_power",
-                    "avg_right_pco",
-                    "avg_right_pedal_smoothness",
-                    "avg_right_power_phase_startwinkel",
-                    "avg_right_power_phase_endwinkel",
-                    "avg_right_power_phase_bogenlänge",
-                    "avg_right_power_phase_mittelpunkt",
-                    "avg_right_power_phase_startwinkel_peak",
-                    "avg_right_power_phase_endwinkel_peak",
-                    "avg_right_power_phase_bogenlänge_peak",
-                    "avg_right_power_phase_mittelpunkt_peak",
-                    "avg_right_torque_effectiveness",
-                    "avg_temperature",
-                    "avg_vam",
-                    "enhanced_avg_speed",
-                    "enhanced_max_speed",
-                    "intensity_factor",
-                    "left_right_balance",
-                    "max_cadence",
-                    "max_heart_rate",
-                    "max_power",
-                    "max_temperature",
-                    "lap",
-                    "normalized_power",
-                    "sport",
-                    "stand_count",
-                    "start_position_lat",
-                    "start_position_long",
-                    "sub_sport",
-                    "time_standing",
-                    "total_ascent",
-                    "total_calories",
-                    "total_cycles",
-                    "total_descent",
-                    "total_distance",
-                    "total_elapsed_time",
-                    "total_work",
-                    "end_position_lat",
-                    "end_position_long",
-                    "intensity",
-                ]
+                try:
+                    gewuenschte_spalten_laps = [
+                        "timestamp",
+                        "total_timer_time",
+                        "avg_cadence",
+                        "avg_heart_rate",
+                        "avg_left_pco",
+                        "avg_left_pedal_smoothness",
+                        "avg_left_power_phase_startwinkel",
+                        "avg_left_power_phase_endwinkel",
+                        "avg_left_power_phase_bogenlänge",
+                        "avg_left_power_phase_mittelpunkt",
+                        "avg_left_power_phase_startwinkel_peak",
+                        "avg_left_power_phase_endwinkel_peak",
+                        "avg_left_power_phase_bogenlänge_peak",
+                        "avg_left_power_phase_mittelpunkt_peak",
+                        "avg_left_torque_effectiveness",
+                        "avg_power",
+                        "avg_right_pco",
+                        "avg_right_pedal_smoothness",
+                        "avg_right_power_phase_startwinkel",
+                        "avg_right_power_phase_endwinkel",
+                        "avg_right_power_phase_bogenlänge",
+                        "avg_right_power_phase_mittelpunkt",
+                        "avg_right_power_phase_startwinkel_peak",
+                        "avg_right_power_phase_endwinkel_peak",
+                        "avg_right_power_phase_bogenlänge_peak",
+                        "avg_right_power_phase_mittelpunkt_peak",
+                        "avg_right_torque_effectiveness",
+                        "avg_temperature",
+                        "avg_vam",
+                        "enhanced_avg_speed",
+                        "enhanced_max_speed",
+                        "intensity_factor",
+                        "left_right_balance",
+                        "max_cadence",
+                        "max_heart_rate",
+                        "max_power",
+                        "max_temperature",
+                        "lap",
+                        "normalized_power",
+                        "sport",
+                        "stand_count",
+                        "start_position_lat",
+                        "start_position_long",
+                        "sub_sport",
+                        "time_standing",
+                        "total_ascent",
+                        "total_calories",
+                        "total_cycles",
+                        "total_descent",
+                        "total_distance",
+                        "total_elapsed_time",
+                        "total_work",
+                        "end_position_lat",
+                        "end_position_long",
+                        "intensity",
+                    ]
+                except:
+                    print(f"vermutlich intensity nicht gefunden bei {file}")
+                    fehlerhafte_dateien.append(file)
                 df_laps = df_laps.reindex(columns=gewuenschte_spalten_laps)
                 df_records_merged_fit = pd.merge(df_records_merged_fit, df_laps, on="timestamp", how="left")
                 df_records_merged_fit[gewuenschte_spalten_laps] = df_records_merged_fit[
@@ -609,7 +631,7 @@ for file in filenames:
                 )  # hinter die records und events, - 1 weil Index in Excel eine zusätzliche Spalte ist                
                 df_records_merged_fit.insert(position, "lap", col)  # col an der Stelle 16 zum df hinzufügen
 
-
+            
             numeric_cols = ["speed",
                             "altitude",
                             "heart_rate",
@@ -618,7 +640,8 @@ for file in filenames:
                             "rider_position",
                             "front_gear",
                             "rear_gear",
-                            "intensity",]
+                            # "intensity",
+                            ]
             df_records_merged_fit[numeric_cols] = df_records_merged_fit[numeric_cols].apply(pd.to_numeric, errors="coerce")
             
             # die dfs in eine Liste speichern [df1, df2, df3, usw.]
@@ -783,6 +806,7 @@ for file in filenames:
     except Exception as e:
         traceback.print_exc()
         fehlerhafte_dateien.append(file)
+        anzahl_fehlerhafte_dateien += 1
 
 
 # -------------------------------- #
@@ -821,7 +845,7 @@ else:
     print(
         f"Anzahl gelöschte Duplikate: {anzahl_vor - df_alle_records["file_number"].nunique()} (id: {duplikate.to_string(index=False)})"
     )
-print(f"Anzahl fehlerhafte Dateien: {anzahl_fehlerhafte_dateien} ({anzahl_fehlerhafte_dateien})")
+print(f"Anzahl fehlerhafte Dateien: {anzahl_fehlerhafte_dateien} ({fehlerhafte_dateien})")
 print(f"Anzahl Trainings importiert: {df_alle_records["file_number"].nunique()}")
 df_alle_records = df_alle_records.drop("duplicates", axis=1)  # Spalte mit True/False löschen
 
@@ -841,8 +865,8 @@ df_alle_records = df_alle_records.drop("duplicates", axis=1)  # Spalte mit True/
 df_alle_gesamtdaten = pd.concat(liste_der_gesamtdaten_dfs, axis=0, ignore_index=True)
 
 # Excel-Export
-df_alle_gesamtdaten["timestamp"] = df_alle_gesamtdaten["timestamp"].dt.tz_localize(None)  # Zeitzone entfernen, sonst kann man df nicht zu excel exportieren
-df_alle_gesamtdaten.to_excel("df_alle_gesamtdaten.xlsx")
+# df_alle_gesamtdaten["timestamp"] = df_alle_gesamtdaten["timestamp"].dt.tz_localize(None)  # Zeitzone entfernen, sonst kann man df nicht zu excel exportieren
+# df_alle_gesamtdaten.to_excel("df_alle_gesamtdaten.xlsx")
 
 # ------------------------------------ #
 #  Dataframe in Datenbank abspeichern  #
