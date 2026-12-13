@@ -159,3 +159,4 @@ def tupel_aufteilen(df, spalte, neue_namen):
     #     zurück.
     # .join(neu) = hängt an diese Kopie die neuen Spalten an.
     # return = gibt das fertige DataFrame an den Aufrufer zurück.
+

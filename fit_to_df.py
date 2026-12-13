@@ -19,7 +19,7 @@ import xlsxwriter  # zum testen
 from pathlib import Path  # für
 import time
 import sqlite3
-import download_activities
+# import download_activities
 
 start = time.perf_counter()  # zum Messen wie lange das Skript dauert
 
@@ -416,6 +416,7 @@ for file in filenames:
                 values = record.get_values()  # values ist ein Dict mit allen Daten einer Sekunde
                 alle_records_fit.append(values)  # die Werte einer Sekunde in die Liste aller Einträge hinzufügen
             
+            # TODO: hier ein Fehler mit Index [0]
             if alle_records_fit[0]["timestamp"] == None: # Schwimmtrainings auf der Bahn haben keine Records nur Bahnen und Laps
                 alle_records_fit = []
                 print(f"Schwimmen {file}")
