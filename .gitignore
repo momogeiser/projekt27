@@ -4,6 +4,7 @@
 *.gpx
 *.xlsx
 *.db
+*.html
 Daten/
 Karten/
 
