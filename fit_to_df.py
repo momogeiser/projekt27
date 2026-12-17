@@ -4,6 +4,7 @@
 
 
 import os
+import datetime
 import pandas as pd
 import glob
 import xml.etree.ElementTree as ET
@@ -19,28 +20,33 @@ import xlsxwriter  # zum testen
 from pathlib import Path  # für
 import time
 import sqlite3
-# import download_activities
+import download_activities
 
 start = time.perf_counter()  # zum Messen wie lange das Skript dauert
 
+download_activities.sync()
 
 # Automatischer Pfad damit es auf Mac und PC geht
 BASE_DIR = Path(__file__).parent  # Ordner, in dem das Skript liegt
 DATEN_DIR = BASE_DIR / "Daten"  # Unterordner "Daten"
 
 # lesen von allen Dateinamen, wegen recursive=True liest es auch in allen Unterordner (und unterunterordner usw.)
-# in filenames sind die Dateinamen inkl. Pfad als Name abgespeichert
+# in files_pfad sind die Dateinamen inkl. Pfad als Name abgespeichert
 
 
-filenames = (
+files_pfad = (
     glob.glob(f"{DATEN_DIR}/**/*.fit", recursive=True)
     + glob.glob(f"{DATEN_DIR}/**/*.tcx", recursive=True)
     + glob.glob(f"{DATEN_DIR}/**/*.gpx", recursive=True)
 )
 
-# TODO: Duplikatskontrolle einfügen
+# Duplikatskontrolle anhand der Namen
 # aus der Datenbank alle filenames in eine Liste speichern. Dann hier filenames minus filenames_db. So werden nur neue Dateien importiert. Sollte einmal eine Datei umbenannt werden, wird sie importiert fällt aber unten bei der Duplikatskontrolle über den Timestamp wieder raus
-
+connection = sqlite3.connect("project27.db")  # Datenbank wird neu ertellt wenn sie nicht schon existiert
+vorhandene_files = pd.read_sql_query("""SELECT filename FROM activities""", connection,)
+vorhandene_files = vorhandene_files["filename"].to_list()
+neue_files = [pfad.split("Daten\\")[1] for pfad in files_pfad]
+filenames = [item for item in neue_files if item not in vorhandene_files]
 
 
 
@@ -51,8 +57,6 @@ anzahl_fehlerhafte_dateien = 0
 anzahl_files = len(filenames)
 anzahl_importe = 0
 
-# für jede Datei eine einzigartige Nummer für den Duplikatscheck
-file_number = 0
 
 liste_der_record_dfs = []  # in dieser Liste werden alle Dataframes als Dataframes abgespeichert [df1, df2, df3, ...]
 df_alle_records = (
@@ -66,10 +70,11 @@ df_alle_gesamtdaten = (
 )  # die Liste liste_der_gesamtdaten_dfs wird dann hierrein geladen und man hat einen finalen df mit allen Aktivitäten
 
 for file in filenames:
+    
     try:  # falls eine Datei nicht geladen werden kann weil bspw. ein ungültiges Datum usw.
 
         # Für Duplikatscheck
-        file_number += 1
+        filename = file # für die Duplikatskontrolle (damit nur Dateien importiert werden, die mit diesem Namen noch nie importiert wurden)
 
         if file.endswith(".tcx"):
 
@@ -78,7 +83,7 @@ for file in filenames:
             #########################
 
             # # Datei einlesen und als tcx Objekt abspeichern
-            tree = ET.parse(file)
+            tree = ET.parse(f"{DATEN_DIR}\\{file}")
             # # Wurzel des XML-Baums aus tcx Objekt abspeichern, darin kann man auf Daten zugreifen
             root = tree.getroot()
 
@@ -121,7 +126,7 @@ for file in filenames:
                     # .text ist ein Attribut des ET Objekts, das nur den Text zwischen den Tags zurückgibt, sonst würde das ganze Objekt gespeichert werden
                     # if time_el is not None else None, ist die überprüfung von NaN, würde sonst zu Fehler und Abbruch füren, so schreibt es einfach NaN hin wenn
                     # der Wert fehlt im Trackpoint
-                    "file_number": file_number,
+                    "filename": filename,
                     "file_type": "tcx",
                     "timestamp": time_el.text if time_el is not None else None,
                     "position_lat": lat_el.text if lat_el is not None else None,
@@ -362,7 +367,7 @@ for file in filenames:
             # hier noch IF und TSS berechnen, dafür braucht man aber FTP. FTP Wert vom letzten fit file verwenden.
             a_daten_tcx = {
                 "file_type": "tcx",
-                "file_number": file_number,
+                "filename": filename,
                 "activity_id": activity_id,
                 "timestamp": df_records_tcx["timestamp"][0],
                 "sport": sportart if sportart is not None else None,
@@ -404,7 +409,7 @@ for file in filenames:
             #       Fit-Files       #
             #########################
 
-            fitfile = FitFile(file)
+            fitfile = FitFile(f"{DATEN_DIR}\\{file}")
 
             # ------------------------------ #
             #  Dataframe der Records (FIT)   #
@@ -415,7 +420,7 @@ for file in filenames:
             for record in fitfile.get_messages("record"):  # durch jede Zeile iterieren, 1 pro Sekunde
                 values = record.get_values()  # values ist ein Dict mit allen Daten einer Sekunde
                 alle_records_fit.append(values)  # die Werte einer Sekunde in die Liste aller Einträge hinzufügen
-            
+
             # TODO: hier ein Fehler mit Index [0]
             if alle_records_fit[0]["timestamp"] == None: # Schwimmtrainings auf der Bahn haben keine Records nur Bahnen und Laps
                 alle_records_fit = []
@@ -454,8 +459,7 @@ for file in filenames:
                     df_records_fit = df_records_fit.drop(columns=["altitude"])
                 df_records_fit = df_records_fit.rename(columns={"enhanced_altitude": "altitude"})
             df_records_fit["file_type"] = "fit"
-            df_records_fit["file_number"] = file_number
-
+            df_records_fit["filename"] = filename
             # Aktivitäts ID für jeden Record dieselbe
             activity_id = re.sub(r"\D", "", str(df_records_fit["timestamp"][0]))[
                 :-4
@@ -463,7 +467,7 @@ for file in filenames:
             df_records_fit.insert(loc=0, column="activity_id", value=activity_id)
 
             gewuenschte_spalten_records = [  # in dieser Liste sind alle Spaltennamen, die in den df kommen sollen
-                "file_number",
+                "filename",
                 "activity_id",
                 "file_type",
                 "timestamp",
@@ -660,7 +664,7 @@ for file in filenames:
             df_activities = pd.DataFrame(activities)
             df_activities["activity_id"] = activity_id
             df_activities["file_type"] = "fit"
-            df_activities["file_number"] = file_number
+            df_activities["filename"] = filename
             df_activities["device"] = "tbd"
             df_activities["vi"] = "tbd"
             df_activities["min_alt"] = "tbd"
@@ -679,7 +683,7 @@ for file in filenames:
 
             gewuenschte_spalten_activity = [
                 "activity_id",
-                "file_number",
+                "filename",
                 "file_type",
                 "timestamp",
                 "start_position_lat",
@@ -822,12 +826,12 @@ df_alle_records.insert(
     1, "activity_id", df_alle_records.pop("activity_id")
 )  # durch concat wird reihenfolge durcheinandergebracht, mit pop nimmt man die activity_id spalte raus und insert setzt sie an Index Position 0 wieder ein
 df_alle_records.insert(
-    0, "file_number", df_alle_records.pop("file_number")
+    0, "filename", df_alle_records.pop("filename")
 )  # durch concat wird reihenfolge durcheinandergebracht, mit pop nimmt man die activity_id spalte raus und insert setzt sie an Index Position 0 wieder ein
 
 # Duplikate löschen, das geht einfacher laut Claude, aber ich verstehe es nicht. Meine selber erarbeitete Lösung (könnte Probleme machen wegen Index, aber scheint ok zu sein wenn man alles direkt nacheinander macht):
-anzahl_vor = df_alle_records["file_number"].nunique()
-df2 = df_alle_records.drop_duplicates(subset="file_number")  # df2 mit pro Training nur eine Zeile
+anzahl_vor = df_alle_records["filename"].nunique()
+df2 = df_alle_records.drop_duplicates(subset="filename")  # df2 mit pro Training nur eine Zeile
 df2 = df2.sort_values(
     "file_type"
 )  # sortiert alphabetisch, so kommt fit vor tcx und fit wird behalten wenn Duplikate aus fit und tcx besteht
@@ -840,14 +844,35 @@ duplikate = df2.loc[
 df_alle_records["duplicates"] = df2["duplicate"]  # df_alle_records und df2 zusammenfügen
 df_alle_records["duplicates"] = df_alle_records["duplicates"].ffill()  # NaN mit True oder False ersetzen
 df_alle_records = df_alle_records[df_alle_records.duplicates == False]  # Duplikates Training löschen
+
+# Sportarten bereinigen
+sportarten_neu = {"running": "Laufen", "walking": "Laufen", "cycling": "Rad", "generic": "Anderes", "training": "Anderes", "training": "Anderes", "Other": "Anderes"}
+df_alle_records["sport"] = df_alle_records["sport"].replace(sportarten_neu)
+sub_sport = {"cardio_training": "indoor",
+             "indoor_cycling": "indoor",
+             "indoor_walking": "indoor",
+             "virtual_activity": "indoor",
+             "strength_training": "indoor",
+             "treadmill": "indoor",
+             "road": "outdoor",
+             "mountain": "outdoor",
+             "generic": "outdoor",
+             }
+df_alle_records["sub_sport"] = df_alle_records["sub_sport"].replace(sub_sport)
+df_alle_records.loc[(df_alle_records["sub_sport"].isna()) & (df_alle_records["start_position_lat"].notna()), "sub_sport"] = "outdoor"
+df_alle_records.loc[(df_alle_records["sub_sport"].isna()) & (df_alle_records["start_position_lat"].isna()), "sub_sport"] = "indoor"
+
+
+
+
 if duplikate.empty:
-    print(f"Anzahl gelöschte Duplikate: {anzahl_vor - df_alle_records["file_number"].nunique()}")
+    print(f"Anzahl gelöschte Duplikate: {anzahl_vor - df_alle_records["filename"].nunique()}")
 else:
     print(
-        f"Anzahl gelöschte Duplikate: {anzahl_vor - df_alle_records["file_number"].nunique()} (id: {duplikate.to_string(index=False)})"
+        f"Anzahl gelöschte Duplikate: {anzahl_vor - df_alle_records["filename"].nunique()} (id: {duplikate.to_string(index=False)})"
     )
 print(f"Anzahl fehlerhafte Dateien: {anzahl_fehlerhafte_dateien} ({fehlerhafte_dateien})")
-print(f"Anzahl Trainings importiert: {df_alle_records["file_number"].nunique()}")
+print(f"Anzahl Trainings importiert: {df_alle_records["filename"].nunique()}")
 df_alle_records = df_alle_records.drop("duplicates", axis=1)  # Spalte mit True/False löschen
 
 
@@ -862,8 +887,15 @@ df_alle_records = df_alle_records.drop("duplicates", axis=1)  # Spalte mit True/
 
 # axis=0 damit df untereinander zusammengefügt werden, ignore_index=True damit Index im neuen file 0 bis n ist und
 # nicht immer wieder bei 0 beginnt bei jedem neu hinzugefügten df
-
 df_alle_gesamtdaten = pd.concat(liste_der_gesamtdaten_dfs, axis=0, ignore_index=True)
+
+# Sportarten bereinigen
+df_alle_gesamtdaten["sport"] = df_alle_gesamtdaten["sport"].replace(sportarten_neu)
+df_alle_gesamtdaten["sub_sport"] = df_alle_gesamtdaten["sub_sport"].replace(sub_sport)
+df_alle_gesamtdaten.loc[(df_alle_gesamtdaten["sub_sport"].isna()) & (df_alle_gesamtdaten["start_position_lat"].notna()), "sub_sport"] = "outdoor"
+df_alle_gesamtdaten.loc[(df_alle_gesamtdaten["sub_sport"].isna()) & (df_alle_gesamtdaten["start_position_lat"].isna()), "sub_sport"] = "indoor"
+
+
 
 # Excel-Export
 # df_alle_gesamtdaten["timestamp"] = df_alle_gesamtdaten["timestamp"].dt.tz_localize(None)  # Zeitzone entfernen, sonst kann man df nicht zu excel exportieren
@@ -873,12 +905,9 @@ df_alle_gesamtdaten = pd.concat(liste_der_gesamtdaten_dfs, axis=0, ignore_index=
 #  Dataframe in Datenbank abspeichern  #
 # ------------------------------------ #
 
-# Verbindung herstellen
-connection = sqlite3.connect("project27.db")  # Datenbank wird neu ertellt wenn sie nicht schon existiert
-
 # Dataframe als Tabelle "records" in Datenbank 8zu der eine Verbindung aufgebaut wurde) abspeichern
-df_alle_records.to_sql("records", connection, if_exists="replace", index=False)
-df_alle_gesamtdaten.to_sql("activities", connection, if_exists="replace", index=False)
+df_alle_records.to_sql("records", connection, if_exists="append", index=False)
+df_alle_gesamtdaten.to_sql("activities", connection, if_exists="append", index=False)
 
 
 # cursor = connection.cursor()

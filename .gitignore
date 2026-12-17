@@ -5,6 +5,7 @@
 *.xlsx
 *.db
 *.html
+*.gpkg
 Daten/
 Karten/
 

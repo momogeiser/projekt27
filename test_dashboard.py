@@ -2,19 +2,32 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import sqlite3
+import download_activities
+import datetime
+
+
+
 
 
 connection = sqlite3.connect('project27.db')
 
 df = pd.read_sql_query("SELECT * from activities", connection)
 
-maske = df["sport"].isin(["cycling", "running", "swimming"])
+
+maske = df["sport"].isin(["Rad", "Laufen", "Anderes"])
 df_stunden = df.loc[maske][["timestamp", "total_timer_time", "sport"]]
 df_stunden["stunden"] = df_stunden["total_timer_time"] / 3600
 
 
 df_stunden["maske"] =  df_stunden["timestamp"] < "2023-01-01"
 df_1 = pd.DataFrame()
+
+
+if st.button("Synchronisieren"):
+    download_activities.sync()
+datum = connection.execute("SELECT last_sync FROM dashboard_werte")
+datum = datum.fetchone()[0]
+st.caption(f"letzte Synchronisation mit Garmin Connect um {datum}")
 
 
 st.title("Hallo Momo")
