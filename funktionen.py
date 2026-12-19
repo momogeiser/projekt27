@@ -48,15 +48,15 @@ def value_by_laps(records, laps, value):
     value_all_lap = []
     for j in range(len(laps)):
         if j < len(laps) - 1:
-            start = laps["timestamp_start"].iloc[j]
-            ende = laps["timestamp_start"].iloc[j + 1]
+            start = laps["runden_timestamp_start"].iloc[j]
+            ende = laps["runden_timestamp_start"].iloc[j + 1]
             value_lap = []
             for i in range(len(records[value])):
                 if records["timestamp"].iloc[i] >= start and records["timestamp"].iloc[i] < ende:
                     value_lap.append(records[value].iloc[i])
             value_all_lap.append(value_lap)
         else:  # letzte Runde
-            start = laps["timestamp_start"].iloc[j]
+            start = laps["runden_timestamp_start"].iloc[j]
             ende = records["timestamp"].iloc[-1]
             value_lap = []
             for i in range(len(records[value])):

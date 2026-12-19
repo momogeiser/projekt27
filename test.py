@@ -14,7 +14,7 @@ connection = sqlite3.connect('project27.db') # Datenbank wird neu ertellt wenn s
 
 # print(datum.fetchone()[0])
 
-connection.execute("ALTER TABLE activities DROP COLUMN file_number")
+# connection.execute("ALTER TABLE activities DROP COLUMN file_number")
 
 
 connection.commit()
