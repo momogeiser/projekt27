@@ -29,8 +29,8 @@ def sync():
     client = einloggen()  # Login bei Garmin Connect mit meinen Zugangsdaten aus .env
 
     # Ab Wann Dateien geladen werden sollen
-    activity_start_date = (datetime.datetime.today() - datetime.timedelta(days=7)).date()
-    # activity_start_date = datetime.date(2026, 1, 1)
+    # activity_start_date = (datetime.datetime.today() - datetime.timedelta(days=7)).date()
+    activity_start_date = datetime.date(2026, 1, 1)
 
 
     # Aktivitäten herunterladen (Aktivitäten als Liste, in der Liste die jeweilige Aktivität als Dictionary),

@@ -12,11 +12,8 @@ from fitparse import FitFile
 import funktionen
 import sqlite3
 import numpy as np
-import statistics
 import re  # zum Bereinigen von Strings
-import csv  # zum testen: df als csv exportieren
 import traceback  # zum debuggen
-import xlsxwriter  # zum testen
 from pathlib import Path  # für
 import time
 import sqlite3
@@ -39,15 +36,21 @@ files_pfad = (
     + glob.glob(f"{DATEN_DIR}/**/*.gpx", recursive=True)
 )
 
+
+
+
+
 # Duplikatskontrolle anhand der Namen
 # aus der Datenbank alle filenames in eine Liste speichern. Dann hier filenames minus filenames_db. So werden nur neue Dateien importiert. Sollte einmal eine Datei umbenannt werden, wird sie importiert fällt aber unten bei der Duplikatskontrolle über den Timestamp wieder raus
 connection = sqlite3.connect("project27.db")  # Datenbank wird neu ertellt wenn sie nicht schon existiert
-vorhandene_files = pd.read_sql_query("""SELECT filename FROM activities""", connection,)
-vorhandene_files = vorhandene_files["filename"].to_list()
-print(vorhandene_files)
-neue_files = [pfad.split("Daten\\")[1] for pfad in files_pfad]
-print(neue_files)
-filenames = [item for item in neue_files if item not in vorhandene_files]
+# vorhandene_files = pd.read_sql_query("""SELECT filename FROM activities""", connection,)
+# vorhandene_files = vorhandene_files["filename"].to_list()
+# neue_files = [pfad.split("Daten\\")[1] for pfad in files_pfad]
+# filenames = [item for item in neue_files if item not in vorhandene_files]
+filenames = [pfad.split("Daten\\")[1] for pfad in files_pfad] # das hier löschen wenn der obere Block wieder aktiviert wird
+
+
+
 
 fehlerhafte_dateien = []  # Liste mit Dateien die nicht geladen werden konnten (bspw. fehlerhaftes Datum usw.)
 anzahl_fehlerhafte_dateien = 0
@@ -66,6 +69,9 @@ liste_der_gesamtdaten_dfs = (
 df_alle_gesamtdaten = (
     pd.DataFrame()
 )  # die Liste liste_der_gesamtdaten_dfs wird dann hierrein geladen und man hat einen finalen df mit allen Aktivitäten
+
+
+
 
 for file in filenames:
     
@@ -93,6 +99,17 @@ for file in filenames:
                 "tcx": "http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2",
                 "ns3": "http://www.garmin.com/xmlschemas/ActivityExtension/v2",
             }
+
+
+            # -------------------------------- #
+            #  Sportart Kontrolle (TCX)        #
+            # -------------------------------- #
+
+            sport = root.find(".//tcx:Activity", ns).get("Sport")
+            bike_arten = ["cycling", "Biking", "Rad", "Bike", ]
+            if sport not in bike_arten:
+                print(f"nicht importiert: {sport} (TCX)")
+                continue
 
             # -------------------------------- #
             #  Aufbereiten der Records (TCX)   #
@@ -139,6 +156,11 @@ for file in filenames:
 
                 alle_werte_records.append(record)  # Werte zu einer Liste hinzufügen
 
+            if alle_werte_records[0]["position_lat"] == None:
+                print("kein GPS")
+                continue
+
+
             df_records_tcx = pd.DataFrame(alle_werte_records)
             df_records_tcx = df_records_tcx.drop_duplicates(
                 subset=["timestamp"]
@@ -158,13 +180,16 @@ for file in filenames:
             ]
             df_records_tcx[numeric_cols] = df_records_tcx[numeric_cols].apply(pd.to_numeric, errors="coerce")
 
-            # TODO: Steigung glätten
-            # Steigung für jeden Record
-            diff_alt = df_records_tcx["altitude"].diff()
+            # Steigung für jeden Record (geglättet mit 5s vor und nachher)
+            df_records_tcx["altitude_glatt"] = df_records_tcx["altitude"].rolling(window=10, center=True, min_periods=1).mean() # .rolling(window = Grösse des Fensters in Anzahl records
+                                                                                                                                         # center = 5r hinter und or dem record, default wäre nur zurück (hier 10records zurück)
+                                                                                                                                         # min_preiods = damit es am Anfang und Ende keine NaN gibt
+                                                                                                                                         # Ergebnis ist ein rolling_objekt mit 10 Werten, darauf mean() angewendet ergibt den geglätteten Höhenwert
+            diff_alt_g = df_records_tcx["altitude_glatt"].diff() # ergibt pd.series mit Differenz der einzelnen Zeilen, erster Wert ist NaN (.diff(-1) würde mit dem nächsten Wert vergleichen, letzter Wert folglich NaN und nicht erster)
             diff_dist = df_records_tcx["distance"].diff()
-            # df_records_tcx["Steigung"] = (diff_alt / diff_dist * 100).replace(
-            #     [np.inf, -np.inf], np.nan
-            # )  # falls dist=0 würde es "inf" (infinity) und fehler geben
+            df_records_tcx["Steigung"] = (diff_alt_g / diff_dist * 100).replace(
+                [np.inf, -np.inf], np.nan) # falls von einem record zum nächsten keine Distanz (dist=0) würde es "inf" (infinity) geben wegen Division durch Null. Gibt Fehler. hier Replace diese inf Werte mit NaN
+            
 
             # Aktivitäts ID für jeden Record dieselbe
             activity_id = re.sub(r"\D", "", str(df_records_tcx["timestamp"][0]))[
@@ -305,6 +330,9 @@ for file in filenames:
                 df_runden_tcx["runden_total_ascent"] = [0]*len(df_runden_tcx) # Manche TCX haben zwar Runden aber NaN bei den Höhenmeter, ergibt Indexproblem wegen der Länge der Listen
                 df_runden_tcx["runden_total_descent"] = [0]*len(df_runden_tcx)
 
+            
+
+
             numeric_cols = [
                 "runden_dauer_netto",
                 "runden_verstrichene_zeit",
@@ -326,6 +354,8 @@ for file in filenames:
                 "runden_total_descent",
             ]
             df_runden_tcx[numeric_cols] = df_runden_tcx[numeric_cols].apply(pd.to_numeric, errors="coerce")
+
+            df_runden_tcx["runden_avg_vam"] = (df_runden_tcx["runden_total_ascent"] - df_runden_tcx["runden_total_descent"]) / df_runden_tcx["runden_dauer_netto"] * 3600
 
 
             # ----------------------------- #
@@ -356,7 +386,8 @@ for file in filenames:
                 'runden_total_ascent',
                 'runden_total_descent',
                 "runden_start_position_lat",
-                "runden_start_position_long",]
+                "runden_start_position_long",
+                "runden_avg_vam",]
 
             df_records_tcx = df_records_tcx.drop("lap", axis=1) # darf nicht in beiden DFs sein oder wenn doch dann muss es bbeim merge in das "on = timestamp"
             df_runden_tcx["timestamp"] = df_runden_tcx["runden_timestamp_start"]
@@ -405,25 +436,45 @@ for file in filenames:
             )  # <0 da der nächste Wert grösser sein soll, also ein Anstieg darstellt. Multiplizieren mit -1
             # um das Vorzeichen zu ändern da Anstieg positiv sein sollte und die Summe der Differenzen zum nächsten
             # Punkt in dieser Berechnung negativ ist
-            descent = diff[diff > 0].sum() * -1
+            descent = diff[diff > 0].sum()
             max_alt = max(df_records_tcx["altitude"])
             min_alt = min(df_records_tcx["altitude"])
-
-            vam = ascent / (dauer_n / 3600)
+            
+            vam = (ascent / (dauer_n / 3600))
 
             pwr_np = funktionen.normalised_power(
                 df_records_tcx
             )  # df aller records zwingend, df der runden optional für runden np
             vi = pwr_np / power
 
-            # hier noch IF und TSS berechnen, dafür braucht man aber FTP. FTP Wert vom letzten fit file verwenden.
+            # FTP vom letzten Training
+            # julianday ist eine Zahl mit Nachkommastelle für ein Datum beginnend mit 1. Januar 4713 v. Chr.
+            # in der Zeile davor wurde sortiert nach der geringsten Differenz zum Datum des Trainings, hier nur den ersten Wert nehmen um das letzte (oder evtl. nächste) Training zu erhalten
+            # params immer in der Reihenfolge wie sie da stehen, deshalb params=[] als Liste falls es mehrere geben würde
+            try:
+                ftp = pd.read_sql_query(""" SELECT threshold_power
+                                            FROM activities
+                                            WHERE threshold_power IS NOT NULL
+                                            ORDER BY ABS(julianday(?)-julianday(timestamp))
+                                            LIMIT 1""",
+                                            connection, params=[(df_records_tcx["timestamp"][0]).strftime('%Y-%m-%d')])
+                ftp = ftp.iloc[0, 0]
+                intensity_factor = pwr_np / ftp if pwr_np is not None else None
+                training_stress_score = intensity_factor ** 2 * dauer_n / 3600 * 100 # IF^2 * dauer in h * 100
+            except:
+                ftp = None
+                intensity_factor = None
+                training_stress_score = None
+
             a_daten_tcx = {
                 "file_type": "tcx",
                 "filename": filename,
                 "activity_id": activity_id,
                 "timestamp": df_records_tcx["timestamp"][0],
-                "start_position_lat": df_records_tcx["position_lat"][0],
-                "start_position_long": df_records_tcx["position_long"][0],
+                "start_position_lat": df_records_tcx["position_lat"].iloc[10], # erst nach 10s zur Sicherheit wenn am Anfang kein GPS
+                "start_position_long": df_records_tcx["position_long"].iloc[10],
+                "end_position_lat": df_records_tcx["position_lat"].iloc[-1],
+                "end_position_long": df_records_tcx["position_long"].iloc[-1],
                 "sport": sportart if sportart is not None else None,
                 "sub_sport": sub_sport if sub_sport is not None else None,
                 "device": device if device is not None else None,
@@ -433,6 +484,7 @@ for file in filenames:
                 "avg_speed": speed if speed is not None else None,
                 "max_speed": max_speed if max_speed is not None else None,
                 "total_calories": kalorien if kalorien is not None else None,
+                "total_work": dauer_n*power if dauer_n*power is not None else None,
                 "max_puls": max_puls if max_puls is not None else None,
                 "max_cadence": max_cadence if max_cadence is not None else None,
                 "max_power": max_power if max_power is not None else None,
@@ -446,6 +498,11 @@ for file in filenames:
                 "avg_vam": vam if vam is not None else None,
                 "normalized_power": pwr_np if pwr_np is not None else None,
                 "vi": vi if vi is not None else None,
+                "ftp": ftp if ftp is not None else None,
+                "intensity_factor": intensity_factor if intensity_factor is not None else None,
+                "tss": training_stress_score if training_stress_score is not None else None,
+                "num_laps": len(df_runden_tcx) if len(df_runden_tcx) is not None else None,
+
             }
 
             activity_daten_tcx.append(a_daten_tcx)
@@ -466,6 +523,74 @@ for file in filenames:
 
             fitfile = FitFile(f"{DATEN_DIR}\\{file}")
 
+            # -------------------------------- #
+            #  Sportart Kontrolle (FIT)        #
+            # -------------------------------- #
+
+            sport = []
+            sub_sport = []
+            try:
+                for s in fitfile.get_messages("session"):
+                    values = s.get_values()
+                    sport.append(values["sport"])
+                    try:
+                        sub_sport.append(values["sub_sport"])
+                    except:
+                        pass
+            except:
+                print(f"Fehler bei {filename}")
+            bike_arten = ["cycling", "Biking", "Rad", "Bike", ]
+            outdoor = ["mountain", "road", "generic"]
+            if sport[0] not in bike_arten:
+                print(f"nicht importiert: {sport[0]} (FIT)")
+                continue
+            try:
+                if sub_sport[0] not in outdoor:
+                    print(f"nicht importiert: {sub_sport[0]} (FIT)")
+                    continue
+            except:
+                pass
+            if "start_position_lat" not in values or values["start_position_lat"] == None:
+                print(f"nicht importiert: kein GPS (FIT)")
+                continue
+
+
+
+            # -------------------------- #
+            #  Profil Daten              #
+            # -------------------------- #
+
+            user_profile = []
+            for q in fitfile.get_messages("user_profile"):
+                            values = q.get_values()
+                            user_profile.append(values)
+
+            alle_user_profile = []
+            for user_profil in fitfile.get_messages("user_profile"):
+                values = user_profil.get_values()
+                alle_user_profile.append(values)
+            df_user_profile = pd.DataFrame(alle_user_profile)
+
+            alle_zones_target = []
+            for zones_target in fitfile.get_messages("zones_target"):
+                values = zones_target.get_values()
+                alle_zones_target.append(values)
+            df_zones_target = pd.DataFrame(alle_zones_target)
+
+            df_user_data = pd.concat([df_user_profile, df_zones_target], axis=1)
+
+            df_user_data = df_user_data.rename(columns={"max_heart_rate": "alltime_max_heart_rate"})
+
+            gewuenschte_spalten_user_data = [
+                "resting_heart_rate",
+                "weight",
+                "alltime_max_heart_rate",
+                "functional_threshold_power",
+                "threshold_heart_rate",
+            ]
+            df_user_data = df_user_data.reindex(columns=gewuenschte_spalten_user_data)
+
+            
             # ------------------------------ #
             #  Dataframe der Records (FIT)   #
             # ------------------------------ #
@@ -476,14 +601,6 @@ for file in filenames:
                 values = record.get_values()  # values ist ein Dict mit allen Daten einer Sekunde
                 alle_records_fit.append(values)  # die Werte einer Sekunde in die Liste aller Einträge hinzufügen
 
-            # TODO: hier ein Fehler mit Index [0]
-            if alle_records_fit[0]["timestamp"] == None: # Schwimmtrainings auf der Bahn haben keine Records nur Bahnen und Laps
-                alle_records_fit = []
-                print(f"Schwimmen {file}")
-                for record in fitfile.get_messages("length"):
-                    values = record.get_values()
-                    values["timestamp"] = values["start_time"]
-                    alle_records_fit.append(values)
 
             if not alle_records_fit: # es gibt leere Dateien (1KB) von Garmin Connect
                 print("leeres file")
@@ -499,17 +616,13 @@ for file in filenames:
             if "left_right_balance" in df_records_fit.columns:  # braucht if weil wenn Variable nicht vorhanden = Fehler
                 df_records_fit["balance_pct_rechts"] = df_records_fit["left_right_balance"].apply(
                     funktionen.decode_balance
-                )  # in left_right_balance sind die Werte als einzelne Bytes abgespeichert. Die Funktion decode_balande
-                # wandelt sie um in % der rechten Seite. Kompliziert...
+                )  # in left_right_balance sind die Werte als einzelne Bytes abgespeichert. Die Funktion decode_balance
+                   # wandelt sie um in % der rechten Seite. Kompliziert...
             if "enhanced_speed" in df_records_fit.columns:  # enhanced_speed ist genauere Erfassung als speed (früher).
-                if (
-                    "speed" in df_records_fit.columns
-                ):  # falls enhanced_speed und der alte Wert speed vorhanden sind (gibt Fehler weil später umbenannt und dann 2x speed)
+                if "speed" in df_records_fit.columns:  # falls enhanced_speed und der alte Wert speed vorhanden sind (gibt Fehler weil später umbenannt und dann 2x speed)
                     df_records_fit = df_records_fit.drop(columns=["speed"])  # wenn beide da speed löschen
                 df_records_fit = df_records_fit.rename(columns={"enhanced_speed": "speed"})  # in speed umbenenen
-            if (
-                "enhanced_altitude" in df_records_fit.columns
-            ):  # das gleiche wie bei speed. Höhe wurde früher anders gemessen, heute enhanced_altitude
+            if "enhanced_altitude" in df_records_fit.columns:  # das gleiche wie bei speed. Höhe wurde früher anders gemessen, heute enhanced_altitude
                 if "altitude" in df_records_fit.columns:
                     df_records_fit = df_records_fit.drop(columns=["altitude"])
                 df_records_fit = df_records_fit.rename(columns={"enhanced_altitude": "altitude"})
@@ -522,7 +635,6 @@ for file in filenames:
             df_records_fit.insert(loc=0, column="activity_id", value=activity_id)
             df_records_fit = df_records_fit.rename(columns={"heart_rate": "puls"})
 
-            
             gewuenschte_spalten_records = [  # in dieser Liste sind alle Spaltennamen, die in den df kommen sollen
                 "filename",
                 "activity_id",
@@ -598,7 +710,6 @@ for file in filenames:
             if alle_laps:  # wenn im Training eine Lap erstellt wurde
                 df_laps = pd.DataFrame(alle_laps)
                 df_laps = df_laps.drop("timestamp", axis="columns")
-
                 
                 if ("message_index" not in df_laps) and len(df_laps) == 1:  # bspw. icTrainer haben keine Laps, gibt weiter unten beim umbenennen dieser Spalte einen Fehler sonst
                     df_laps["message_index"] = [1]
@@ -606,15 +717,21 @@ for file in filenames:
                 if ("message_index" not in df_laps) and len(df_laps) > 1:  # wenige Dateien haben zwar Runden, aber keinen message_index (evtl. wenn GPS Track bearbeitet wurde)
                     df_laps["message_index"] = list(range(len(df_laps)))
                 
-                print(df_laps)
-                print(df_laps.columns)
                 df_laps["timestamp_start"] = df_laps["start_time"]
                 df_laps = df_laps.add_prefix("runden_")
+
+                if "runden_enhanced_avg_speed" in df_laps.columns:  # enhanced_speed ist genauere Erfassung als speed (früher).
+                    if "runden_avg_speed" in df_laps.columns:  # falls enhanced_speed und der alte Wert speed vorhanden sind (gibt Fehler weil später umbenannt und dann 2x speed)
+                        df_laps = df_laps.drop(columns=["runden_avg_speed"])  # wenn beide da speed löschen
+                if "runden_enhanced_max_speed" in df_laps.columns:  # enhanced_speed ist genauere Erfassung als speed (früher).
+                    if "runden_max_speed" in df_laps.columns:  # falls enhanced_speed und der alte Wert speed vorhanden sind (gibt Fehler weil später umbenannt und dann 2x speed)
+                        df_laps = df_laps.drop(columns=["runden_max_speed"])  # wenn beide da speed löschen
+
                 df_laps = df_laps.rename(columns={"runden_start_time": "timestamp", "runden_total_timer_time": "runden_dauer_netto", "runden_avg_heart_rate": "runden_avg_puls",
                                                   "runden_message_index": "lap", "runden_sport": "sport", "runden_sub_sport": "sub_sport", "runden_max_heart_rate": "runden_max_puls",
                                                   "runden_total_distance": "runden_distance", "runden_total_calories": "runden_calories", "runden_enhanced_avg_speed": "runden_avg_speed",
                                                   "runden_enhanced_max_speed": "runden_max_speed", "runden_total_elapsed_time": "runden_verstrichene_zeit"})
-                print(df_laps.columns)
+
                 df_laps["timestamp"] = pd.to_datetime(df_laps["timestamp"], utc=True).dt.tz_convert("Europe/Zurich")
                 df_laps["timestamp"] = df_laps["timestamp"].dt.tz_convert("Europe/Zurich")
                 df_laps["lap"] += 1  # beginnt sonst mit 0
@@ -625,12 +742,25 @@ for file in filenames:
                 df_laps = funktionen.tupel_aufteilen(df_laps, "runden_avg_left_power_phase_peak", ["runden_avg_left_power_phase_startwinkel_peak", "runden_avg_left_power_phase_endwinkel_peak", "runden_avg_left_power_phase_bogenlänge_peak", "runden_avg_left_power_phase_mittelpunkt_peak",],)
                 df_laps = funktionen.tupel_aufteilen(df_laps, "runden_avg_right_power_phase_peak", ["runden_avg_right_power_phase_startwinkel_peak", "runden_avg_right_power_phase_endwinkel_peak", "runden_avg_right_power_phase_bogenlänge_peak", "runden_avg_right_power_phase_mittelpunkt_peak",],)
 
+                # TODO: start und end trennen in der if bedingung
                 # Koordinaten umrechnen (Garmin speichert die Koordinaten als  32-bit integer, diese durch 11930465 teilen gibt die Grad...)
-                df_laps["runden_end_position_long"] = df_laps["runden_end_position_long"] / 11930465
-                df_laps["runden_end_position_lat"] = df_laps["runden_end_position_lat"] / 11930465
-                df_laps["runden_start_position_long"] = df_laps["runden_start_position_long"] / 11930465
-                df_laps["runden_end_position_lat"] = df_laps["runden_end_position_lat"] / 11930465
-                
+                if "runden_end_position_long" not in df_laps.columns:
+                    df_laps["runden_end_position_long"] = None
+                    df_laps["runden_end_position_lat"] = None
+                    df_laps["runden_start_position_long"] = None
+                    df_laps["runden_end_position_lat"] = None
+                else:
+                    df_laps["runden_end_position_long"] = df_laps["runden_end_position_long"] / 11930465
+                    df_laps["runden_end_position_lat"] = df_laps["runden_end_position_lat"] / 11930465
+                    df_laps["runden_start_position_long"] = df_laps["runden_start_position_long"] / 11930465
+                    df_laps["runden_start_position_lat"] = df_laps["runden_start_position_lat"] / 11930465
+
+
+                try:
+                    df_laps["runden_avg_vam"] = df_laps["runden_avg_vam"] * 3600 # garmin speichert m/s ab
+                except: 
+                    df_laps["runden_avg_vam"] = None
+
                 try:
                     gewuenschte_spalten_laps = [
                         "timestamp",
@@ -638,29 +768,7 @@ for file in filenames:
                         "runden_dauer_netto",
                         "runden_avg_cadence",
                         "runden_avg_puls",
-                        "runden_avg_left_pco",
-                        "runden_avg_left_pedal_smoothness",
-                        "runden_avg_left_power_phase_startwinkel",
-                        "runden_avg_left_power_phase_endwinkel",
-                        "runden_avg_left_power_phase_bogenlänge",
-                        "runden_avg_left_power_phase_mittelpunkt",
-                        "runden_avg_left_power_phase_startwinkel_peak",
-                        "runden_avg_left_power_phase_endwinkel_peak",
-                        "runden_avg_left_power_phase_bogenlänge_peak",
-                        "runden_avg_left_power_phase_mittelpunkt_peak",
-                        "runden_avg_left_torque_effectiveness",
                         "runden_avg_power",
-                        "runden_avg_right_pco",
-                        "runden_avg_right_pedal_smoothness",
-                        "runden_avg_right_power_phase_startwinkel",
-                        "runden_avg_right_power_phase_endwinkel",
-                        "runden_avg_right_power_phase_bogenlänge",
-                        "runden_avg_right_power_phase_mittelpunkt",
-                        "runden_avg_right_power_phase_startwinkel_peak",
-                        "runden_avg_right_power_phase_endwinkel_peak",
-                        "runden_avg_right_power_phase_bogenlänge_peak",
-                        "runden_avg_right_power_phase_mittelpunkt_peak",
-                        "runden_avg_right_torque_effectiveness",
                         "runden_avg_temperature",
                         "runden_avg_vam",
                         "runden_avg_speed",
@@ -693,7 +801,7 @@ for file in filenames:
                 except:
                     print(f"vermutlich intensity nicht gefunden bei {file}")
                     fehlerhafte_dateien.append(file)
-              
+                
                 df_laps = df_laps.reindex(columns=gewuenschte_spalten_laps)
 
                 df_records_merged_fit = pd.merge(df_records_merged_fit, df_laps, on="timestamp", how="left")
@@ -707,7 +815,7 @@ for file in filenames:
                 )  # hinter die records und events, - 1 weil Index in Excel eine zusätzliche Spalte ist                
                 df_records_merged_fit.insert(position, "lap", col)  # col an der Stelle 16 zum df hinzufügen
 
-            
+
             numeric_cols = ["speed",
                             "altitude",
                             "puls",
@@ -715,7 +823,6 @@ for file in filenames:
                             "balance_pct_rechts",
                             "front_gear",
                             "rear_gear",
-                            # "intensity",
                             ]
             df_records_merged_fit[numeric_cols] = df_records_merged_fit[numeric_cols].apply(pd.to_numeric, errors="coerce")
             
@@ -736,30 +843,74 @@ for file in filenames:
             df_activities["file_type"] = "fit"
             df_activities["filename"] = filename
             df_activities["device"] = "tbd"
-            df_activities["vi"] = "tbd"
+            df_activities["ftp"] = df_user_data["functional_threshold_power"]
+
+            try:
+                df_activities["vi"] = df_activities["normalized_power"] / df_activities["avg_power"]
+            except:
+                df_activities["vi"] = None
+
             df_activities["min_alt"] = "tbd"
             df_activities["max_alt"] = "tbd"
-
-            # Powerphase auseinander nehmen (sind pro Zelle vier Werte: Startwinkel, Endwinkel, Bogenlänge und Mittelpunkt der Power-Phase in Grad)
-            df_activities = funktionen.tupel_aufteilen(df_activities, "avg_left_power_phase", ["avg_left_power_phase_startwinkel", "avg_left_power_phase_endwinkel", "avg_left_power_phase_bogenlänge", "avg_left_power_phase_mittelpunkt",],)
-            df_activities = funktionen.tupel_aufteilen(df_activities, "avg_right_power_phase", ["avg_right_power_phase_startwinkel", "avg_right_power_phase_endwinkel", "avg_right_power_phase_bogenlänge", "avg_right_power_phase_mittelpunkt",],)
-            df_activities = funktionen.tupel_aufteilen(df_activities, "avg_left_power_phase_peak", ["avg_left_power_phase_startwinkel_peak", "avg_left_power_phase_endwinkel_peak", "avg_left_power_phase_bogenlänge_peak", "avg_left_power_phase_mittelpunkt_peak",],)
-            df_activities = funktionen.tupel_aufteilen(df_activities, "avg_right_power_phase_peak", ["avg_right_power_phase_startwinkel_peak", "avg_right_power_phase_endwinkel_peak", "avg_right_power_phase_bogenlänge_peak", "avg_right_power_phase_mittelpunkt_peak",],)
 
             df_activities = funktionen.tupel_aufteilen(df_activities, "avg_power_position", ["avg_power_seated", "avg_power_standing",],)
             df_activities = funktionen.tupel_aufteilen(df_activities, "max_power_position", ["max_power_seated", "max_power_standing",],)
             df_activities = funktionen.tupel_aufteilen(df_activities, "avg_cadence_position", ["avg_cadence_seated", "avg_cadence_standing",],)
             df_activities = funktionen.tupel_aufteilen(df_activities, "max_cadence_position", ["max_cadence_seated", "max_cadence_standing",],)
 
-            df_activities["end_position_lat"] = df_activities["unknown_38"] / 11930465
-            df_activities["end_position_long"] = df_activities["unknown_39"] / 11930465
-            df_activities["start_position_lat"] = df_activities["start_position_lat"] / 11930465
-            df_activities["start_position_long"] = df_activities["start_position_long"] / 11930465
+            df_activities["end_position_lat"] = df_records_fit["position_lat"].iloc[-1] / 11930465
+            df_activities["end_position_long"] = df_records_fit["position_long"].iloc[-1] / 11930465
+            df_activities["start_position_lat"] = df_laps["runden_start_position_lat"][0]
+            df_activities["start_position_long"] = df_laps["runden_start_position_long"][0]
+
+            try:
+                df_activities["avg_vam"] = df_activities["avg_vam"] * 3600 # garmin speichert m/s ab
+            except:
+                df_activities["avg_vam"] = None
+
+            if "enhanced_avg_speed" in df_activities.columns:  # enhanced_speed ist genauere Erfassung als speed (früher).
+                if "avg_speed" in df_activities.columns:  # falls enhanced_speed und der alte Wert speed vorhanden sind (gibt Fehler weil später umbenannt und dann 2x speed)
+                    df_activities = df_activities.drop(columns=["avg_speed"])  # wenn beide da speed löschen
+            if "enhanced_max_speed" in df_activities.columns:  # enhanced_speed ist genauere Erfassung als speed (früher).
+                if "max_speed" in df_activities.columns:  # falls enhanced_speed und der alte Wert speed vorhanden sind (gibt Fehler weil später umbenannt und dann 2x speed)
+                    df_activities = df_activities.drop(columns=["max_speed"])  # wenn beide da speed löschen
+
+            # Bearbeitete Daten haben oft keine aggregierten Werte, hier werden sie in diesem Fall aus den Records berechnet
+            if "avg_heart_rate" in df_activities:
+                pass
+            else:
+                df_activities["avg_heart_rate"] = df_records_fit["puls"].mean()
+                df_activities["max_heart_rate"] = df_records_fit["puls"].max()
+                try: # Rollentraining ohne Distanz
+                    df_activities["enhanced_avg_speed"] = df_activities["total_distance"] / df_activities["total_timer_time"]
+                    df_activities["enhanced_max_speed"] = df_records_fit["speed"].max()
+                except:
+                    pass
+                df_activities["avg_power"] = df_records_fit["power"].mean()
+                df_activities["max_power"] = df_records_fit["power"].max()
+                df_activities["avg_cadence"] = df_records_fit["cadence"].mean()
+                df_activities["max_cadence"] = df_records_fit["cadence"].max()
+                df_activities["avg_temperature"] = df_records_fit["temperature"].mean()
+                df_activities["max_temperature"] = df_records_fit["temperature"].max()
+                df_activities["total_ascent"] = df_laps["runden_total_ascent"].sum()
+                df_activities["total_descent"] = df_laps["runden_total_descent"].sum()
+                df_activities["normalized_power"] = funktionen.normalised_power(df_records_fit)
+                df_activities["ftp"] = df_user_data["functional_threshold_power"]
+                df_activities["intensity_factor"] = df_activities["normalized_power"] / df_activities["ftp"]
+                df_activities["tss"] = df_activities["intensity_factor"] ** 2 * df_activities["total_timer_time"] / 3600 * 100
+                df_activities["total_work"] = df_activities["avg_power"] * df_activities["total_timer_time"] / 1000
+                df_activities["total_calories"] = df_activities["total_work"] / (4.184 * 0.23)
+                df_activities["vi"] = df_activities["normalized_power"] / df_activities["avg_power"]
+
+
+
+
             
             df_activities = df_activities.rename(columns={"total_elapsed_time": "verstrichene_zeit", "total_timer_time": "dauer",
                                                           "enhanced_avg_speed": "avg_speed", "enhanced_max_speed": "max_speed",
-                                                          "avg_heart_rate": "avg_puls", "max_heart_rate": "max_puls",})
-
+                                                          "avg_heart_rate": "avg_puls", "max_heart_rate": "max_puls", "functional_threshold_power": "ftp",
+                                                          "training_stress_score": "tss", })
+            
             gewuenschte_spalten_activity = [
                 "activity_id",
                 "filename",
@@ -771,30 +922,10 @@ for file in filenames:
                 "dauer",
                 "total_distance",
                 "total_cycles",
-                "nec_lat",
-                "nec_long",
-                "swc_lat",
-                "swc_long",
                 "end_position_lat",
                 "end_position_long",
                 "total_work",
                 "time_standing",
-                "avg_left_power_phase_startwinkel",
-                "avg_left_power_phase_endwinkel",
-                "avg_left_power_phase_bogenlänge",
-                "avg_left_power_phase_mittelpunkt",
-                "avg_left_power_phase_startwinkel_peak",
-                "avg_left_power_phase_endwinkel_peak",
-                "avg_left_power_phase_bogenlänge_peak",
-                "avg_left_power_phase_mittelpunkt_peak",
-                "avg_right_power_phase_startwinkel",
-                "avg_right_power_phase_endwinkel",
-                "avg_right_power_phase_bogenlänge",
-                "avg_right_power_phase_mittelpunkt",
-                "avg_right_power_phase_startwinkel_peak",
-                "avg_right_power_phase_endwinkel_peak",
-                "avg_right_power_phase_bogenlänge_peak",
-                "avg_right_power_phase_mittelpunkt_peak",
                 "avg_power_seated",
                 "avg_power_standing",
                 "max_power_seated",
@@ -812,10 +943,10 @@ for file in filenames:
                 "total_descent",
                 "num_laps",
                 "normalized_power",
-                "training_stress_score",
+                "tss",
                 "intensity_factor",
                 "left_right_balance",
-                "threshold_power",
+                "ftp",
                 "stand_count",
                 "avg_vam",
                 "sport",
@@ -827,14 +958,6 @@ for file in filenames:
                 "total_training_effect",
                 "avg_temperature",
                 "max_temperature",
-                "avg_fractional_cadence",
-                "max_fractional_cadence",
-                "avg_left_torque_effectiveness",
-                "avg_right_torque_effectiveness",
-                "avg_left_pedal_smoothness",
-                "avg_right_pedal_smoothness",
-                "avg_left_pco",
-                "avg_right_pco",
                 "total_anaerobic_training_effect",
                 "device",
                 "vi",
@@ -844,42 +967,13 @@ for file in filenames:
 
             df_activities = df_activities.reindex(columns=gewuenschte_spalten_activity)
 
-
             df_activities["timestamp"] = pd.to_datetime(df_activities["timestamp"], utc=True).dt.tz_convert(
                 "Europe/Zurich"
             )
             df_activities["timestamp"] = df_activities["timestamp"].dt.tz_convert("Europe/Zurich")
-
+            
             liste_der_gesamtdaten_dfs.append(df_activities)
 
-            # -------------------------- #
-            #  Profil Daten hinzufügen   #
-            # -------------------------- #
-
-            # alle_user_profile = []
-            # for user_profil in fitfile.get_messages("user_profile"):
-            #     values = user_profil.get_values()
-            #     alle_user_profile.append(values)
-            # df_user_profile = pd.DataFrame(alle_user_profile)
-
-            # alle_zones_target = []
-            # for zones_target in fitfile.get_messages("zones_target"):
-            #     values = zones_target.get_values()
-            #     alle_zones_target.append(values)
-            # df_zones_target = pd.DataFrame(alle_zones_target)
-
-            # df_user_data = pd.concat([df_user_profile, df_zones_target], axis=1)
-
-            # df_user_data = df_user_data.rename(columns={"max_heart_rate": "alltime_max_heart_rate"})
-
-            # gewuenschte_spalten_user_data = [
-            #     "resting_heart_rate",
-            #     "weight",
-            #     "alltime_max_heart_rate",
-            #     "functional_threshold_power",
-            #     "threshold_heart_rate",
-            # ]
-            # df_user_data = df_user_data.reindex(columns=gewuenschte_spalten_user_data)
 
             anzahl_importe += 1
             print(f"Importiert: {anzahl_importe} (fit)")
@@ -888,6 +982,7 @@ for file in filenames:
         traceback.print_exc()
         fehlerhafte_dateien.append(file)
         anzahl_fehlerhafte_dateien += 1
+
 
 if not liste_der_gesamtdaten_dfs:
     print("keine Daten zum Importieren")
@@ -912,25 +1007,20 @@ df_alle_records.insert(
 # Duplikate löschen, das geht einfacher laut Claude, aber ich verstehe es nicht. Meine selber erarbeitete Lösung (könnte Probleme machen wegen Index, aber scheint ok zu sein wenn man alles direkt nacheinander macht):
 anzahl_vor = df_alle_records["filename"].nunique()
 df2 = df_alle_records.drop_duplicates(subset="filename")  # df2 mit pro Training nur eine Zeile
-df2 = df2.sort_values(
-    "file_type"
-)  # sortiert alphabetisch, so kommt fit vor tcx und fit wird behalten wenn Duplikate aus fit und tcx besteht
-df2["duplicate"] = df2["activity_id"].duplicated(
-    keep="first"
-)  # Spalte hinzufügen in der das zweite Training falls Duplikat markiert wird mit True
-duplikate = df2.loc[
-    df2["duplicate"], "activity_id"
-]  # .loc[Zeile, Spalte] => df2["dupliccate"] ist bereits true/false, nimmt also alle Zeilen wenn "duplicate"==true aus der spalte "activity_id"
+df2 = df2.sort_values("file_type")  # sortiert alphabetisch, so kommt fit vor tcx und fit wird behalten wenn Duplikate aus fit und tcx besteht
+df2["duplicate"] = df2["activity_id"].duplicated(keep="first")  # Spalte hinzufügen in der das zweite Training falls Duplikat markiert wird mit True
+duplikate = df2.loc[df2["duplicate"], "activity_id"]  # .loc[Zeile, Spalte] => df2["dupliccate"] ist bereits true/false, nimmt also alle Zeilen wenn "duplicate"==true aus der spalte "activity_id"
 df_alle_records["duplicates"] = df2["duplicate"]  # df_alle_records und df2 zusammenfügen
 df_alle_records["duplicates"] = df_alle_records["duplicates"].ffill()  # NaN mit True oder False ersetzen
 df_alle_records = df_alle_records[df_alle_records.duplicates == False]  # Duplikates Training löschen
+
 
 # Sportarten bereinigen
 sportarten_neu = {"running": "Laufen", "walking": "Laufen", "cycling": "Rad", "generic": "Anderes", "training": "Anderes", "training": "Anderes", "Other": "Anderes",
                   "Biking": "Rad", "Bike": "Rad"}
 
 
-df_alle_records["sport"] = df_alle_records["sport"].replace(sportarten_neu)
+# df_alle_records["sport"] = df_alle_records["sport"].replace(sportarten_neu)
 sub_sport = {"cardio_training": "indoor",
              "indoor_cycling": "indoor",
              "indoor_walking": "indoor",
@@ -942,19 +1032,16 @@ sub_sport = {"cardio_training": "indoor",
              "generic": "outdoor",
              }
 
-df_alle_records["sub_sport"] = df_alle_records["sub_sport"].replace(sub_sport)
-df_alle_records.loc[(df_alle_records["sub_sport"].isna()) & (df_alle_records["runden_start_position_lat"].notna()), "sub_sport"] = "outdoor"
-df_alle_records.loc[(df_alle_records["sub_sport"].isna()) & (df_alle_records["runden_start_position_lat"].isna()), "sub_sport"] = "indoor"
 
-
+# df_alle_records["sub_sport"] = df_alle_records["sub_sport"].replace(sub_sport)
+# df_alle_records.loc[(df_alle_records["sub_sport"].isna()) & (df_alle_records["runden_start_position_lat"].notna()), "sub_sport"] = "outdoor"
+# df_alle_records.loc[(df_alle_records["sub_sport"].isna()) & (df_alle_records["runden_start_position_lat"].isna()), "sub_sport"] = "indoor"
 
 
 if duplikate.empty:
     print(f"Anzahl gelöschte Duplikate: {anzahl_vor - df_alle_records["filename"].nunique()}")
 else:
-    print(
-        f"Anzahl gelöschte Duplikate: {anzahl_vor - df_alle_records["filename"].nunique()} (id: {duplikate.to_string(index=False)})"
-    )
+    print(f"Anzahl gelöschte Duplikate: {anzahl_vor - df_alle_records["filename"].nunique()} (id: {duplikate.to_string(index=False)})")
 print(f"Anzahl fehlerhafte Dateien: {anzahl_fehlerhafte_dateien} ({fehlerhafte_dateien})")
 print(f"Anzahl Trainings importiert: {df_alle_records["filename"].nunique()}")
 df_alle_records = df_alle_records.drop("duplicates", axis=1)  # Spalte mit True/False löschen
@@ -964,7 +1051,7 @@ df_alle_records = df_alle_records.drop("duplicates", axis=1)  # Spalte mit True/
 df_alle_records["timestamp"] = df_alle_records["timestamp"].dt.tz_localize(None)  # Zeitzone entfernen, sonst kann man df nicht zu excel exportieren
 df_alle_records["runden_timestamp_start"] = pd.to_datetime(df_alle_records["runden_timestamp_start"], utc=True)
 df_alle_records["runden_timestamp_start"] = df_alle_records["runden_timestamp_start"].dt.tz_localize(None)  # Zeitzone entfernen, sonst kann man df nicht zu excel exportieren
-df_alle_records.to_excel("df_alle_records.xlsx")
+# df_alle_records.to_excel("df_alle_records.xlsx")
 
 
 # ------------------------------------ #
@@ -975,11 +1062,23 @@ df_alle_records.to_excel("df_alle_records.xlsx")
 # nicht immer wieder bei 0 beginnt bei jedem neu hinzugefügten df
 df_alle_gesamtdaten = pd.concat(liste_der_gesamtdaten_dfs, axis=0, ignore_index=True)
 
+# Duplikate löschen, das geht einfacher laut Claude, aber ich verstehe es nicht. Meine selber erarbeitete Lösung (könnte Probleme machen wegen Index, aber scheint ok zu sein wenn man alles direkt nacheinander macht):
+df2 = df_alle_gesamtdaten.drop_duplicates(subset="filename")  # df2 mit pro Training nur eine Zeile
+df2 = df2.sort_values("file_type")  # sortiert alphabetisch, so kommt fit vor tcx und fit wird behalten wenn Duplikate aus fit und tcx besteht
+df2["duplicate"] = df2["activity_id"].duplicated(keep="first")  # Spalte hinzufügen in der das zweite Training falls Duplikat markiert wird mit True
+duplikate = df2.loc[df2["duplicate"], "activity_id"]  # .loc[Zeile, Spalte] => df2["dupliccate"] ist bereits true/false, nimmt also alle Zeilen wenn "duplicate"==true aus der spalte "activity_id"
+df_alle_gesamtdaten["duplicates"] = df2["duplicate"]  # df_alle_gesamtdaten und df2 zusammenfügen
+df_alle_gesamtdaten["duplicates"] = df_alle_gesamtdaten["duplicates"].ffill()  # NaN mit True oder False ersetzen
+df_alle_gesamtdaten = df_alle_gesamtdaten[df_alle_gesamtdaten.duplicates == False]  # Duplikates Training löschen
+
+
+
+
 # Sportarten bereinigen
 df_alle_gesamtdaten["sport"] = df_alle_gesamtdaten["sport"].replace(sportarten_neu)
-df_alle_gesamtdaten["sub_sport"] = df_alle_gesamtdaten["sub_sport"].replace(sub_sport)
-df_alle_gesamtdaten.loc[(df_alle_gesamtdaten["sub_sport"].isna()) & (df_alle_gesamtdaten["start_position_lat"].notna()), "sub_sport"] = "outdoor"
-df_alle_gesamtdaten.loc[(df_alle_gesamtdaten["sub_sport"].isna()) & (df_alle_gesamtdaten["start_position_lat"].isna()), "sub_sport"] = "indoor"
+# df_alle_gesamtdaten["sub_sport"] = df_alle_gesamtdaten["sub_sport"].replace(sub_sport)
+# df_alle_gesamtdaten.loc[(df_alle_gesamtdaten["sub_sport"].isna()) & (df_alle_gesamtdaten["start_position_lat"].notna()), "sub_sport"] = "outdoor"
+# df_alle_gesamtdaten.loc[(df_alle_gesamtdaten["sub_sport"].isna()) & (df_alle_gesamtdaten["start_position_lat"].isna()), "sub_sport"] = "indoor"
 
 
 
@@ -999,7 +1098,7 @@ df_alle_gesamtdaten.to_sql("activities", connection, if_exists="replace", index=
 # cursor = connection.cursor()
 
 
-connection.close()
+# connection.close()
 
 
 # # ----------------------------------------- #
