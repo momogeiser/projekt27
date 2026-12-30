@@ -90,7 +90,7 @@ def daten_to_db():
                 #########################
 
                 # # Datei einlesen und als tcx Objekt abspeichern
-                tree = ET.parse(f"{DATEN_DIR}\\{file}")
+                tree = ET.parse(DATEN_DIR / file)
                 # # Wurzel des XML-Baums aus tcx Objekt abspeichern, darin kann man auf Daten zugreifen
                 root = tree.getroot()
 
@@ -524,7 +524,7 @@ def daten_to_db():
                 #       Fit-Files       #
                 #########################
 
-                fitfile = FitFile(f"{DATEN_DIR}\\{file}")
+                fitfile = FitFile(DATEN_DIR / file)
 
                 # -------------------------------- #
                 #  Sportart Kontrolle (FIT)        #
@@ -1120,4 +1120,4 @@ def daten_to_db():
     ende = time.perf_counter()
     print(f"Laden der Dateien in die Datenbank: {ende - start:.4f} s")
 
-# daten_to_db()
+daten_to_db()
