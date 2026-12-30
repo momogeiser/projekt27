@@ -47,7 +47,7 @@ def daten_to_db():
     connection = sqlite3.connect("project27.db")  # Datenbank wird neu ertellt wenn sie nicht schon existiert
     vorhandene_files = pd.read_sql_query("""SELECT filename FROM activities""", connection,)
     vorhandene_files = vorhandene_files["filename"].to_list()
-    neue_files = [pfad.split("Daten\\")[1] for pfad in files_pfad]
+    neue_files = [str(Path(pfad).relative_to(DATEN_DIR)) for pfad in files_pfad]
     filenames = [item for item in neue_files if item not in vorhandene_files]
     # filenames = [pfad.split("Daten\\")[1] for pfad in files_pfad] # das hier löschen wenn der obere Block wieder aktiviert wird
 
