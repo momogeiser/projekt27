@@ -19,12 +19,12 @@ start = time.perf_counter()
 connection = sqlite3.connect('project27.db') # Datenbank wird neu ertellt wenn sie nicht schon existiert
 df_pos = pd.read_sql_query("""SELECT activity_id, position_lat, position_long, timestamp FROM records
                            WHERE position_lat IS NOT NULL AND position_long IS NOT NULL
-                           AND timestamp >= '2012-01-01' AND timestamp < '2027-01-01'""", # keine Dateien ohne GPS
+                           AND timestamp >= '2025-01-01' AND timestamp < '2027-01-01'""", # keine Dateien ohne GPS
                             connection,)
 
 
 # -----------------------------#
-#   Dataframes aufbbereiten   #
+#   Dataframes aufbbereiten    #
 # -----------------------------#
 
 df_pos = gpd.GeoDataFrame(df_pos,
