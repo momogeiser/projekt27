@@ -5,8 +5,9 @@ import sqlite3
 import download_activities
 import fit_to_df
 import datetime
-
-
+import eigene_karte
+import folium
+from streamlit_folium import st_folium
 
 
 
@@ -28,6 +29,7 @@ if st.button("Synchronisieren"):
     download_activities.sync()
     fit_to_df.daten_to_db()
     st.cache_data.clear()
+    st.cache_resource.clear()
     st.rerun()
 datum = connection.execute("SELECT last_sync FROM dashboard_werte")
 datum = datum.fetchone()[0]
@@ -35,25 +37,20 @@ st.caption(f"letzte Synchronisation mit Garmin Connect um {datum}")
 
  
 st.title("Hallo Momo")
-st.write("So viele Stunden hast du pro Sportart trainiert:")
+hallo = st.empty()
 
-with st.container(horizontal=True, wrap=False):
-    cb_vor = st.checkbox("bis 2025")
-    cb_nach = st.checkbox("ab 2026")
+jahr = st.radio(
+    "Wähle ein Jahr",
+    ["2025", "2026"],
+    index= 1, # Position 1 der Liste, also 2026
+    horizontal=True
+)
+
+hallo.write(f"Hier warst du überall im Jahr {jahr}:")
 
 
-if not cb_vor and not cb_nach:
-    st.warning("bitte wähle einen Zeitraum")
-elif cb_vor and cb_nach:
-    df_1 = df_stunden[["sport", "stunden"]]
-elif cb_nach and not cb_vor:
-    df_1 = df_stunden.loc[df_stunden["maske"]==False][["sport", "stunden"]]
-elif cb_vor and not cb_nach:
-    df_1 = df_stunden.loc[df_stunden["maske"]==True][["sport", "stunden"]]
-
-if cb_vor or cb_nach:
-    st.bar_chart(df_1, x="sport", y="stunden")
-    st.write(df_1["stunden"].sum().round())
+karte = eigene_karte.karte_erstellen(jahr)
+st.iframe(karte, height=500)
 
 
 
