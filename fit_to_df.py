@@ -51,9 +51,6 @@ def daten_to_db():
     filenames = [item for item in neue_files if item not in vorhandene_files]
     # filenames = [pfad.split("Daten\\")[1] for pfad in files_pfad] # das hier löschen wenn der obere Block wieder aktiviert wird
 
-    print(filenames)
-
-
 
     fehlerhafte_dateien = []  # Liste mit Dateien die nicht geladen werden konnten (bspw. fehlerhaftes Datum usw.)
     anzahl_fehlerhafte_dateien = 0
@@ -90,7 +87,7 @@ def daten_to_db():
                 #########################
 
                 # # Datei einlesen und als tcx Objekt abspeichern
-                tree = ET.parse(DATEN_DIR / file)
+                tree = ET.parse(str(DATEN_DIR / file))
                 # # Wurzel des XML-Baums aus tcx Objekt abspeichern, darin kann man auf Daten zugreifen
                 root = tree.getroot()
 
@@ -524,7 +521,7 @@ def daten_to_db():
                 #       Fit-Files       #
                 #########################
 
-                fitfile = FitFile(DATEN_DIR / file)
+                fitfile = FitFile(str(DATEN_DIR / file))
 
                 # -------------------------------- #
                 #  Sportart Kontrolle (FIT)        #
@@ -1098,8 +1095,8 @@ def daten_to_db():
     # ------------------------------------ #
 
     # Dataframe als Tabelle "records" in Datenbank 8zu der eine Verbindung aufgebaut wurde) abspeichern
-    df_alle_records.to_sql("records", connection, if_exists="append", index=False)
-    df_alle_gesamtdaten.to_sql("activities", connection, if_exists="append", index=False)
+    df_alle_records.to_sql("records", connection, if_exists="replace", index=False)
+    df_alle_gesamtdaten.to_sql("activities", connection, if_exists="replace", index=False)
 
 
     # cursor = connection.cursor()
@@ -1113,11 +1110,11 @@ def daten_to_db():
     # # ----------------------------------------- #
 
 
-    for datei in DATEN_DIR.iterdir():
-        os.remove(datei)
+    # for datei in DATEN_DIR.iterdir():
+    #     os.remove(datei)
 
 
     ende = time.perf_counter()
     print(f"Laden der Dateien in die Datenbank: {ende - start:.4f} s")
 
-# daten_to_db()
+daten_to_db()
