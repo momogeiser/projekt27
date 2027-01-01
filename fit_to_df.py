@@ -1095,8 +1095,8 @@ def daten_to_db():
     # ------------------------------------ #
 
     # Dataframe als Tabelle "records" in Datenbank 8zu der eine Verbindung aufgebaut wurde) abspeichern
-    df_alle_records.to_sql("records", connection, if_exists="replace", index=False)
-    df_alle_gesamtdaten.to_sql("activities", connection, if_exists="replace", index=False)
+    df_alle_records.to_sql("records", connection, if_exists="append", index=False)
+    df_alle_gesamtdaten.to_sql("activities", connection, if_exists="append", index=False)
 
 
     # cursor = connection.cursor()
