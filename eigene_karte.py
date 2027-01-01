@@ -78,6 +78,7 @@ def karte_erstellen(year):
     #-------------------------------------#
 
     gemeinden_track = zuordnung.sort_values("timestamp") # Punkte sortieren damit es eine fortlaufende Linie gibt wenn Punkte verbinden werden
+    gemeinden_track = gemeinden_track.iloc[::10] # gleiches wie [0:len(df):10] von Anfang bis Ende deshalb kann man die ersten beiden weglassen. Nur jeder 10te Punkt
     track = (
         gemeinden_track.groupby("activity_id")["geometry"]
         .apply(lambda x: LineString(x.tolist()) if len(x) > 1 else None)
@@ -116,11 +117,13 @@ def karte_erstellen(year):
     track.explore(m=karte, style_kwds={"color": "red", "weight": 2, "opacity": 0.8}, tooltip=False, popup=False, highlight=False,)
 
 
-    # karte.save("eigene_karte.html")
-    # webbrowser.open("eigene_karte.html")
+    karte.save("eigene_karte.html")
+    webbrowser.open("eigene_karte.html")
 
     karte_html = karte.get_root().render()
 
 
     return karte_html
 
+
+# karte_erstellen(2027)
