@@ -117,8 +117,8 @@ def karte_erstellen(year):
     track.explore(m=karte, style_kwds={"color": "red", "weight": 2, "opacity": 0.8}, tooltip=False, popup=False, highlight=False,)
 
 
-    karte.save("eigene_karte.html")
-    webbrowser.open("eigene_karte.html")
+    # karte.save("eigene_karte.html")
+    # webbrowser.open("eigene_karte.html")
 
     karte_html = karte.get_root().render()
 

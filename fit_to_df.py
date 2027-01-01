@@ -1117,4 +1117,4 @@ def daten_to_db():
     ende = time.perf_counter()
     print(f"Laden der Dateien in die Datenbank: {ende - start:.4f} s")
 
-daten_to_db()
+# daten_to_db()
